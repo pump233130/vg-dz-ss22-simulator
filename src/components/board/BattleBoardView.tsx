@@ -34,9 +34,13 @@ import { CardInspector } from './CardInspector';
 
 const PHASES: Phase[] = ['STAND', 'DRAW', 'RIDE', 'MAIN', 'BATTLE', 'END'];
 
-const CARD_W = 100;
-const CARD_H = 140;
-const MID_Y = 486;
+const CARD_W = 118;
+const CARD_H = 164;
+const UNIT_W = 104;
+const UNIT_H = 146;
+const HAND_W = 116;
+const HAND_H = 162;
+const MID_Y = 484;
 
 const mirrorRect = (x: number, y: number, w: number, h: number) => ({
   x: 1920 - x - w,
@@ -60,12 +64,12 @@ interface CircleLayout {
 }
 
 const PLAYER_CIRCLES: CircleLayout[] = [
-  { key: 'r0', zone: 'r', rIndex: 0, cx: 690, cy: 626, size: 132 },
-  { key: 'v', zone: 'v', cx: 960, cy: 626, size: 140 },
-  { key: 'r1', zone: 'r', rIndex: 1, cx: 1230, cy: 626, size: 132 },
-  { key: 'r2', zone: 'r', rIndex: 2, cx: 690, cy: 794, size: 132 },
-  { key: 'r3', zone: 'r', rIndex: 3, cx: 960, cy: 794, size: 132 },
-  { key: 'r4', zone: 'r', rIndex: 4, cx: 1230, cy: 794, size: 132 },
+  { key: 'r0', zone: 'r', rIndex: 0, cx: 640, cy: 634, size: 158 },
+  { key: 'v', zone: 'v', cx: 960, cy: 634, size: 168 },
+  { key: 'r1', zone: 'r', rIndex: 1, cx: 1280, cy: 634, size: 158 },
+  { key: 'r2', zone: 'r', rIndex: 2, cx: 640, cy: 808, size: 158 },
+  { key: 'r3', zone: 'r', rIndex: 3, cx: 960, cy: 808, size: 158 },
+  { key: 'r4', zone: 'r', rIndex: 4, cx: 1280, cy: 808, size: 158 },
 ];
 
 export const BattleBoardView: React.FC = () => {
@@ -201,6 +205,21 @@ export const BattleBoardView: React.FC = () => {
     const payload = parseDrag(e);
     if (!payload) return;
 
+    // Back-row -> Front-row Boost: dragging a back-row unit onto any same-side front-row unit rests booster & adds power
+    if (
+      payload.from.side === to.side &&
+      payload.from.zone === 'r' &&
+      payload.from.index !== undefined &&
+      payload.from.index >= 2 &&
+      (to.zone === 'v' ||
+        (to.zone === 'r' && to.index !== undefined && to.index <= 1))
+    ) {
+      const targetCircle: 'v' | 0 | 1 =
+        to.zone === 'v' ? 'v' : (to.index as 0 | 1);
+      battle.boostUnit(payload.from.side, payload.from.index, targetCircle);
+      return;
+    }
+
     // Drag-to-Attack: dragging a standing/field unit directly onto an enemy V/R circle!
     if (
       payload.from.side !== 'shared' &&
@@ -291,43 +310,43 @@ export const BattleBoardView: React.FC = () => {
     }
   };
 
-  // Symmetrical Zone Coordinates
-  const pOrder = { x: 216, y: 516, w: CARD_H, h: CARD_W };
-  const oOrder = mirrorRect(pOrder.x, pOrder.y, pOrder.w, pOrder.h);
-
-  const pDmg = { x: 216, y: 628, w: CARD_H, h: 292 };
+  // Symmetrical Zone Coordinates (+20% unified 118x164 bays, exact mirror about MID_Y = 484)
+  const pDmg = { x: 28, y: 516, w: 166, h: 366 };
   const oDmg = mirrorRect(pDmg.x, pDmg.y, pDmg.w, pDmg.h);
 
-  const pBind = { x: 100, y: 628, w: CARD_W, h: CARD_H };
+  const pOrder = { x: 212, y: 516, w: CARD_W, h: CARD_H };
+  const oOrder = mirrorRect(pOrder.x, pOrder.y, pOrder.w, pOrder.h);
+
+  const pBind = { x: 212, y: 700, w: CARD_W, h: CARD_H };
   const oBind = mirrorRect(pBind.x, pBind.y, pBind.w, pBind.h);
 
-  const pTrig = { x: 1480, y: 516, w: CARD_H, h: CARD_W };
+  const pTrig = { x: 1502, y: 516, w: CARD_W, h: CARD_H };
   const oTrig = mirrorRect(pTrig.x, pTrig.y, pTrig.w, pTrig.h);
 
-  const pEn = { x: 1636, y: 516, w: CARD_H, h: CARD_W };
+  const pEn = { x: 1502, y: 700, w: CARD_W, h: CARD_H };
   const oEn = mirrorRect(pEn.x, pEn.y, pEn.w, pEn.h);
 
-  const pDeck = { x: 1520, y: 628, w: CARD_W, h: CARD_H };
+  const pDeck = { x: 1638, y: 516, w: CARD_W, h: CARD_H };
   const oDeck = mirrorRect(pDeck.x, pDeck.y, pDeck.w, pDeck.h);
 
-  const pRide = { x: 1636, y: 628, w: CARD_W, h: CARD_H };
-  const oRide = mirrorRect(pRide.x, pRide.y, pRide.w, pRide.h);
-
-  const pDrop = { x: 1520, y: 780, w: CARD_W, h: CARD_H };
+  const pDrop = { x: 1638, y: 700, w: CARD_W, h: CARD_H };
   const oDrop = mirrorRect(pDrop.x, pDrop.y, pDrop.w, pDrop.h);
 
-  const pToken = { x: 1636, y: 780, w: CARD_W, h: CARD_H };
+  const pRide = { x: 1774, y: 516, w: CARD_W, h: CARD_H };
+  const oRide = mirrorRect(pRide.x, pRide.y, pRide.w, pRide.h);
+
+  const pToken = { x: 1774, y: 700, w: CARD_W, h: CARD_H };
   const oToken = mirrorRect(pToken.x, pToken.y, pToken.w, pToken.h);
 
   // Dynamic frameless hand positioning centered on x = 960
   const hand = battle.player.hand;
-  const handStep = hand.length <= 6 ? 114 : Math.max(54, Math.floor(660 / hand.length));
-  const handTotalSpan = hand.length > 0 ? (hand.length - 1) * handStep + CARD_W : 0;
+  const handStep = hand.length <= 6 ? 128 : Math.max(60, Math.floor(740 / hand.length));
+  const handTotalSpan = hand.length > 0 ? (hand.length - 1) * handStep + HAND_W : 0;
   const handStartX = Math.round(960 - handTotalSpan / 2);
 
   const oppHandCount = battle.opponent.hand.length;
-  const oppStep = oppHandCount <= 6 ? 114 : Math.max(54, Math.floor(660 / oppHandCount));
-  const oppSpan = oppHandCount > 0 ? (oppHandCount - 1) * oppStep + CARD_W : 0;
+  const oppStep = oppHandCount <= 6 ? 128 : Math.max(60, Math.floor(740 / oppHandCount));
+  const oppSpan = oppHandCount > 0 ? (oppHandCount - 1) * oppStep + HAND_W : 0;
   const oppStartX = Math.round(960 - oppSpan / 2);
 
   const renderUnitCircle = (side: Side, layout: CircleLayout) => {
@@ -405,7 +424,7 @@ export const BattleBoardView: React.FC = () => {
             {slot.markers.map((m) => (
               <span
                 key={m}
-                className="px-[6px] py-[2px] rounded bg-[#181A1F] border border-[#D4D8DF] text-[10px] font-bold text-[#E6E9EF]"
+                className="px-[8px] py-[2px] rounded-[5px] bg-[#E6E9EF] border-2 border-white text-[12px] font-extrabold text-[#111214] shadow-md"
               >
                 {m}
               </span>
@@ -413,63 +432,83 @@ export const BattleBoardView: React.FC = () => {
           </div>
         )}
 
-        {slot.mainCard && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <BoardCard
-              instance={slot.mainCard}
-              def={cards[slot.mainCard.cardId]}
-              zoneRef={zoneRef}
-              width={86}
-              height={120}
-              stackCount={slot.stackUnder.length}
-              armsLeft={layout.zone === 'v' ? slot.armsLeft : null}
-              armsRight={layout.zone === 'v' ? slot.armsRight : null}
-              markers={slot.markers}
-              personaActive={layout.zone === 'v' && board.personaRide}
-              divineUsed={layout.zone === 'v' && board.divineSkillUsed}
-              isAttackSource={Boolean(isAttackSource)}
-              isAttackTarget={canTarget}
-              onHover={(cid) => battle.setInspectCard(cid)}
-              onHoverZoom={handleHoverZoom}
-              onClickStack={() => setModal({ kind: 'pile', ref: zoneRef })}
-              onClick={(e) => {
-                if (attackSource && attackSource.from.side !== side) return;
-                e.stopPropagation();
-                openContextForCard(e, slot.mainCard!, zoneRef);
-              }}
-              onContextMenu={(e) => openContextForCard(e, slot.mainCard!, zoneRef)}
-            />
-            {!attackSource &&
-              !slot.mainCard.rested &&
-              !slot.mainCard.locked && (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    const def = cards[slot.mainCard!.cardId];
-                    const personaBonus =
-                      board.personaRide &&
-                      (layout.zone === 'v' ||
-                        layout.rIndex === 0 ||
-                        layout.rIndex === 1)
-                        ? 10000
-                        : 0;
-                    const pwr =
-                      (def?.power ?? 0) + slot.mainCard!.powerMod + personaBonus;
-                    setAttackSource({
-                      from: zoneRef,
-                      cx: pos.cx,
-                      cy: pos.cy,
-                      power: pwr,
-                    });
-                  }}
-                  title="宣告攻擊（或直接拖拉至敵方單位）"
-                  className="opacity-0 group-hover:opacity-100 absolute -top-[8px] -left-[6px] w-[24px] h-[24px] rounded-full bg-[#D4D8DF] border border-white text-[#111214] flex items-center justify-center shadow-lg transition-opacity cursor-pointer z-20"
-                >
-                  <Swords className="w-[12px] h-[12px]" />
-                </button>
-              )}
-          </div>
-        )}
+        {slot.mainCard && (() => {
+          const circleKey: 'v' | 0 | 1 | 2 | 3 | 4 =
+            layout.zone === 'v' ? 'v' : (layout.rIndex as 0 | 1 | 2 | 3 | 4);
+          const isAttacking =
+            battle.activeAttack?.attackerSide === side &&
+            battle.activeAttack.attackerCircle === circleKey;
+          const personaBonus =
+            board.personaRide &&
+            (layout.zone === 'v' || layout.rIndex === 0 || layout.rIndex === 1)
+              ? 10000
+              : 0;
+          const attackDisplayPower =
+            isAttacking && slot.mainCard
+              ? (cards[slot.mainCard.cardId]?.power ?? 0) +
+                slot.mainCard.powerMod +
+                personaBonus +
+                (battle.activeAttack?.boostPower ?? 0)
+              : null;
+          return (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <BoardCard
+                instance={slot.mainCard}
+                def={cards[slot.mainCard.cardId]}
+                zoneRef={zoneRef}
+                width={UNIT_W}
+                height={UNIT_H}
+                stackCount={slot.stackUnder.length}
+                armsLeft={layout.zone === 'v' ? slot.armsLeft : null}
+                armsRight={layout.zone === 'v' ? slot.armsRight : null}
+                markers={slot.markers}
+                personaActive={layout.zone === 'v' && board.personaRide}
+                divineUsed={layout.zone === 'v' && board.divineSkillUsed}
+                attackPower={attackDisplayPower}
+                isAttacking={isAttacking}
+                isAttackSource={Boolean(isAttackSource)}
+                isAttackTarget={canTarget}
+                onHover={(cid) => battle.setInspectCard(cid)}
+                onHoverZoom={handleHoverZoom}
+                onClickStack={() => setModal({ kind: 'pile', ref: zoneRef })}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  setMenuTarget(null);
+                  battle.toggleRest(side, circleKey);
+                }}
+                onStand={() => battle.toggleRest(side, circleKey)}
+                onClick={(e) => {
+                  if (attackSource && attackSource.from.side !== side) return;
+                  e.stopPropagation();
+                  openContextForCard(e, slot.mainCard!, zoneRef);
+                }}
+                onContextMenu={(e) => openContextForCard(e, slot.mainCard!, zoneRef)}
+              />
+              {!attackSource &&
+                !slot.mainCard.rested &&
+                !slot.mainCard.locked && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const def = cards[slot.mainCard!.cardId];
+                      const pwr =
+                        (def?.power ?? 0) + slot.mainCard!.powerMod + personaBonus;
+                      setAttackSource({
+                        from: zoneRef,
+                        cx: pos.cx,
+                        cy: pos.cy,
+                        power: pwr,
+                      });
+                    }}
+                    title="宣告攻擊（或直接拖拉至敵方單位）"
+                    className="opacity-0 group-hover:opacity-100 absolute -top-[8px] -left-[6px] w-[28px] h-[28px] rounded-full bg-[#D4D8DF] border-2 border-white text-[#111214] flex items-center justify-center shadow-lg transition-opacity cursor-pointer z-20"
+                  >
+                    <Swords className="w-[14px] h-[14px]" />
+                  </button>
+                )}
+            </div>
+          );
+        })()}
       </div>
     );
   };
@@ -478,12 +517,12 @@ export const BattleBoardView: React.FC = () => {
     ref: ZoneRef
   ): { x: number; y: number; w: number; h: number } => {
     if (ref.side === 'shared') {
-      return { x: 960 - 40, y: 486 - 56, w: 80, h: 112 };
+      return { x: 960 - 46, y: 484 - 64, w: 92, h: 128 };
     }
     const isOpp = ref.side === 'opponent';
     if (ref.zone === 'v' || ref.zone === 'r') {
       const c = getCircleCenter(ref);
-      if (c) return { x: c.cx - 43, y: c.cy - 60, w: 86, h: 120 };
+      if (c) return { x: c.cx - UNIT_W / 2, y: c.cy - UNIT_H / 2, w: UNIT_W, h: UNIT_H };
     }
     const pick = (pBox: { x: number; y: number; w: number; h: number }) =>
       isOpp ? mirrorRect(pBox.x, pBox.y, pBox.w, pBox.h) : pBox;
@@ -492,7 +531,7 @@ export const BattleBoardView: React.FC = () => {
       case 'order':
         return pick(pOrder);
       case 'damage':
-        return pick({ x: pDmg.x + 6, y: pDmg.y + 6, w: 128, h: 96 });
+        return pick({ x: pDmg.x + 6, y: pDmg.y + 6, w: 154, h: 112 });
       case 'bind':
         return pick(pBind);
       case 'trigger':
@@ -505,10 +544,10 @@ export const BattleBoardView: React.FC = () => {
         return pick(pDrop);
       case 'hand':
         return isOpp
-          ? { x: 910, y: 0, w: CARD_W, h: CARD_H }
-          : { x: 910, y: 924, w: CARD_W, h: CARD_H };
+          ? { x: 902, y: 0, w: HAND_W, h: HAND_H }
+          : { x: 902, y: 908, w: HAND_W, h: HAND_H };
       default:
-        return { x: 910, y: 420, w: CARD_W, h: CARD_H };
+        return { x: 902, y: 416, w: CARD_W, h: CARD_H };
     }
   };
 
@@ -531,9 +570,9 @@ export const BattleBoardView: React.FC = () => {
         />
         {dmg.slice(0, 7).map((c, idx) => {
           const def = cards[c.cardId];
-          const cardW = box.w - 12; // Exact 128px matching inner well & grooves
-          const cardH = 96; // Exact 96px matching main well
-          const step = dmg.length > 6 ? 30 : 36; // Exact 36px pitch (31px groove + 5px gap)
+          const cardW = box.w - 12; // 154px horizontal span matching DamageBay inner well
+          const cardH = 112; // Exact 112px matching main well
+          const step = dmg.length > 6 ? 38 : 48; // 42px groove + 6px gap = 48px pitch
           const cardTop = flipped
             ? box.y + box.h - 6 - cardH - idx * step
             : box.y + 6 + idx * step;
@@ -595,11 +634,11 @@ export const BattleBoardView: React.FC = () => {
               }`}
             >
               {c.faceDown ? (
-                <div className="w-full h-full flex items-center justify-between px-[10px]">
-                  <span className="font-display text-[9px] font-bold text-[#6E7480] tracking-[0.08em]">
+                <div className="w-full h-full flex items-center justify-between px-[12px]">
+                  <span className="font-display text-[11px] font-bold text-[#6E7480] tracking-[0.08em]">
                     VANGUARD
                   </span>
-                  <span className="px-[5px] py-[2px] rounded bg-[#14161A] border border-[#454B57] font-display text-[9px] font-bold text-[#9AA1AE]">
+                  <span className="px-[6px] py-[2px] rounded bg-[#14161A] border border-[#454B57] font-display text-[10px] font-bold text-[#9AA1AE]">
                     CB
                   </span>
                 </div>
@@ -607,7 +646,12 @@ export const BattleBoardView: React.FC = () => {
                 <img
                   src={def.imageUrl}
                   alt={def.name}
-                  className="w-full h-full object-cover pointer-events-none"
+                  style={{
+                    width: cardH,
+                    height: cardW,
+                    transform: 'translate(-50%, -50%) rotate(90deg)',
+                  }}
+                  className="absolute left-1/2 top-1/2 max-w-none object-cover pointer-events-none"
                 />
               ) : (
                 <div className="relative w-full h-full p-[7px] flex flex-col justify-between">
@@ -636,9 +680,9 @@ export const BattleBoardView: React.FC = () => {
     const topCard = trig[trig.length - 1];
     const def = topCard ? cards[topCard.cardId] : undefined;
     const isFlashing = battle.triggerFlash?.side === side;
-    const cardX = box.x + Math.round((box.w - CARD_W) / 2);
-    const cardY = side === 'opponent' ? box.y + 4 : box.y + box.h - CARD_H - 4;
-    const barTop = side === 'opponent' ? cardY - 26 : cardY + CARD_H + 4;
+    const cardX = box.x + Math.round((box.w - UNIT_W) / 2);
+    const cardY = box.y + Math.round((box.h - UNIT_H) / 2);
+    const barLeft = side === 'player' ? box.x - 72 : box.x + box.w + 8;
 
     return (
       <div
@@ -670,8 +714,8 @@ export const BattleBoardView: React.FC = () => {
                 instance={topCard}
                 def={def}
                 zoneRef={{ side, zone: 'trigger' }}
-                width={CARD_W}
-                height={CARD_H}
+                width={UNIT_W}
+                height={UNIT_H}
                 stackCount={Math.max(0, trig.length - 1)}
                 onHover={(cid) => battle.setInspectCard(cid)}
                 onHoverZoom={handleHoverZoom}
@@ -686,12 +730,12 @@ export const BattleBoardView: React.FC = () => {
             </div>
             <div
               style={{
-                left: cardX - 10,
-                top: barTop,
-                width: CARD_W + 20,
+                left: barLeft,
+                top: box.y + 24,
+                width: 64,
                 zIndex: 36,
               }}
-              className="absolute flex gap-[3px] p-[3px] rounded-[5px] bg-[#14161A]/95 border border-[#525866] shadow-lg"
+              className="absolute flex flex-col gap-[5px] p-[4px] rounded-[6px] bg-[#14161A]/95 border border-[#6E7480] shadow-xl"
             >
               <button
                 onClick={(e) => {
@@ -699,7 +743,7 @@ export const BattleBoardView: React.FC = () => {
                   handleHoverZoom(null);
                   battle.resolveTrigger(side, 'hand');
                 }}
-                className="flex-1 py-[3px] rounded bg-[#D4D8DF] text-[#111214] text-[10px] font-bold cursor-pointer"
+                className="w-full py-[5px] rounded bg-[#E6E9EF] text-[#111214] text-[11px] font-extrabold cursor-pointer hover:bg-white"
               >
                 入手牌
               </button>
@@ -709,7 +753,7 @@ export const BattleBoardView: React.FC = () => {
                   handleHoverZoom(null);
                   battle.resolveTrigger(side, 'damage');
                 }}
-                className="flex-1 py-[3px] rounded bg-[#1E2025] border border-[#7A818E] text-[#E6E9EF] text-[10px] font-bold cursor-pointer"
+                className="w-full py-[5px] rounded bg-[#1E2025] border border-[#7A818E] text-[#E6E9EF] text-[11px] font-extrabold cursor-pointer hover:border-white"
               >
                 入傷害
               </button>
@@ -719,7 +763,7 @@ export const BattleBoardView: React.FC = () => {
                   handleHoverZoom(null);
                   battle.resolveTrigger(side, 'drop');
                 }}
-                className="px-[6px] py-[3px] rounded bg-[#1E2025] border border-[#454B57] text-[#B8BFC9] text-[10px] cursor-pointer"
+                className="w-full py-[5px] rounded bg-[#1E2025] border border-[#525866] text-[#B8BFC9] text-[11px] font-bold cursor-pointer hover:border-white"
               >
                 棄
               </button>
@@ -753,40 +797,40 @@ export const BattleBoardView: React.FC = () => {
         className="absolute inset-0 pointer-events-none"
       >
         <g opacity="0.16" stroke="#5A606D" strokeWidth="1">
-          <line x1="0" y1="486" x2="902" y2="486" strokeDasharray="6 4" />
-          <line x1="1018" y1="486" x2="1920" y2="486" strokeDasharray="6 4" />
+          <line x1="0" y1="484" x2="896" y2="484" strokeDasharray="6 4" />
+          <line x1="1024" y1="484" x2="1920" y2="484" strokeDasharray="6 4" />
         </g>
         <g opacity="0.45" stroke="#4D535F" strokeWidth="1.5">
-          <path d="M960 416 L960 438" />
-          <path d="M960 534 L960 556" />
-          <path d="M756 626 L890 626" />
-          <path d="M1030 626 L1164 626" />
-          <path d="M690 692 L690 728" />
-          <path d="M960 696 L960 728" />
-          <path d="M1230 692 L1230 728" />
-          <path d="M624 626 L500 626 L460 566 L356 566" />
-          <path d="M500 626 L460 680 L356 680" />
-          <path d="M1296 626 L1420 626 L1460 566 L1480 566" />
-          <path d="M1420 626 L1460 698 L1520 698" />
-          <path d="M1164 346 L1030 346" />
-          <path d="M890 346 L756 346" />
-          <path d="M1230 280 L1230 244" />
-          <path d="M960 276 L960 244" />
-          <path d="M690 280 L690 244" />
-          <path d="M1296 346 L1420 346 L1460 406 L1564 406" />
-          <path d="M1420 346 L1460 292 L1564 292" />
-          <path d="M624 346 L500 346 L460 406 L440 406" />
-          <path d="M500 346 L460 274 L400 274" />
+          <path d="M960 416 L960 432" />
+          <path d="M960 536 L960 552" />
+          <path d="M719 634 L876 634" />
+          <path d="M1044 634 L1201 634" />
+          <path d="M640 713 L640 729" />
+          <path d="M960 718 L960 729" />
+          <path d="M1280 713 L1280 729" />
+          <path d="M561 634 L430 634 L390 598 L330 598" />
+          <path d="M430 634 L390 782 L330 782" />
+          <path d="M1359 634 L1450 634 L1480 598 L1502 598" />
+          <path d="M1450 634 L1480 782 L1502 782" />
+          <path d="M1201 334 L1044 334" />
+          <path d="M876 334 L719 334" />
+          <path d="M1280 255 L1280 239" />
+          <path d="M960 250 L960 239" />
+          <path d="M640 255 L640 239" />
+          <path d="M1359 334 L1490 334 L1530 370 L1590 370" />
+          <path d="M1490 334 L1530 186 L1590 186" />
+          <path d="M561 334 L470 334 L440 370 L418 370" />
+          <path d="M470 334 L440 186 L418 186" />
         </g>
         <g fill="#6E7480" opacity="0.5">
-          <circle cx="624" cy="626" r="3" />
-          <circle cx="1296" cy="626" r="3" />
-          <circle cx="1296" cy="346" r="3" />
-          <circle cx="624" cy="346" r="3" />
+          <circle cx="561" cy="634" r="3" />
+          <circle cx="1359" cy="634" r="3" />
+          <circle cx="1359" cy="334" r="3" />
+          <circle cx="561" cy="334" r="3" />
         </g>
       </svg>
 
-      {/* Center Guardian Circle */}
+      {/* Center Guardian Circle — flat side-by-side non-overlapping card spread */}
       <div
         onDragOver={allowDrop}
         onDrop={(e) => handleDropTo(e, { side: 'shared', zone: 'g' })}
@@ -794,35 +838,65 @@ export const BattleBoardView: React.FC = () => {
           e.stopPropagation();
           setModal({ kind: 'pile', ref: { side: 'shared', zone: 'g' } });
         }}
-        style={{ left: 960 - 48, top: 486 - 48, width: 96, height: 96 }}
-        className="absolute flex items-center justify-center cursor-pointer"
-        title="點擊檢視 / 清空 G 區（可拖拉防禦卡至此）"
+        style={{ left: 690, top: 484 - 68, width: 540, height: 136 }}
+        className="absolute flex items-center justify-center cursor-pointer z-20"
+        title="點擊檢視 / 清空 G 區（可拖拉防禦卡至此，最多並排攤開）"
       >
-        <CircleG size={96} />
-        {battle.guardianZone.length > 0 && (
-          <div className="absolute inset-0 flex items-center justify-center">
-            <BoardCard
-              instance={battle.guardianZone[battle.guardianZone.length - 1]}
-              def={
-                cards[battle.guardianZone[battle.guardianZone.length - 1].cardId]
-              }
-              zoneRef={{ side: 'shared', zone: 'g' }}
-              width={72}
-              height={96}
-              stackCount={Math.max(0, battle.guardianZone.length - 1)}
-              onHover={(cid) => battle.setInspectCard(cid)}
-              onHoverZoom={handleHoverZoom}
-              onContextMenu={(e) =>
-                openContextForCard(
-                  e,
-                  battle.guardianZone[battle.guardianZone.length - 1],
-                  { side: 'shared', zone: 'g' }
-                )
-              }
-            />
-          </div>
-        )}
+        <CircleG size={104} />
+        {battle.guardianZone.length > 0 &&
+          (() => {
+            const gCards = battle.guardianZone;
+            const gW = 92;
+            const gH = 128;
+            const gStep =
+              gCards.length <= 4
+                ? 104
+                : Math.max(66, Math.floor(440 / gCards.length));
+            const totalW = (gCards.length - 1) * gStep + gW;
+            const startX = Math.round((540 - totalW) / 2);
+            return gCards.map((gc, idx) => (
+              <div
+                key={gc.instanceId}
+                style={{ left: startX + idx * gStep, top: 4, zIndex: 22 + idx }}
+                className="absolute"
+              >
+                <BoardCard
+                  instance={gc}
+                  def={cards[gc.cardId]}
+                  zoneRef={{ side: 'shared', zone: 'g' }}
+                  width={gW}
+                  height={gH}
+                  onHover={(cid) => battle.setInspectCard(cid)}
+                  onHoverZoom={handleHoverZoom}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openContextForCard(e, gc, { side: 'shared', zone: 'g' });
+                  }}
+                  onContextMenu={(e) =>
+                    openContextForCard(e, gc, { side: 'shared', zone: 'g' })
+                  }
+                />
+              </div>
+            ));
+          })()}
       </div>
+
+      {/* End Attack Button beside Central Guardian Zone */}
+      {(battle.activeAttack || battle.guardianZone.length > 0) && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            handleHoverZoom(null);
+            battle.endAttack();
+          }}
+          style={{ left: 1250, top: 460, zIndex: 45 }}
+          className="absolute flex items-center gap-[7px] px-[16px] py-[10px] rounded-[7px] bg-[#E6E9EF] hover:bg-white border-2 border-white text-[#111214] font-display text-[14px] font-black tracking-wide shadow-[0_8px_24px_rgba(0,0,0,0.85)] cursor-pointer transition-transform active:scale-95"
+          title="清除目前攻擊顯示力量並將中央防禦區卡牌移至雙方棄牌區"
+        >
+          <Swords className="w-[16px] h-[16px]" />
+          結束攻擊
+        </button>
+      )}
 
       {/* 6 Unit Circles per Side */}
       {PLAYER_CIRCLES.map((c) => (
@@ -832,155 +906,153 @@ export const BattleBoardView: React.FC = () => {
         </React.Fragment>
       ))}
 
-      {/* ORDER ZONE (Player & Opponent) */}
-      <div
-        onDragOver={allowDrop}
-        onDrop={(e) => handleDropTo(e, { side: 'player', zone: 'order' })}
-      >
-        <ZoneBay
-          x={pOrder.x}
-          y={pOrder.y}
-          width={pOrder.w}
-          height={pOrder.h}
-          label={'ORDER\nZONE'}
-          subLabel={
-            battle.player.orderZone.length === 0
-              ? '監獄 / 設置 / 計量'
-              : undefined
-          }
-          count={battle.player.orderZone.length}
-          cardVisual={
-            battle.player.orderZone.length > 0
-              ? {
-                  mode: 'face',
-                  card: cards[
-                    battle.player.orderZone[battle.player.orderZone.length - 1]
-                      .cardId
-                  ],
-                  stackDepth: battle.player.orderZone.length,
-                }
-              : null
-          }
-          active
-          onClick={() =>
-            setModal({ kind: 'pile', ref: { side: 'player', zone: 'order' } })
-          }
-        />
-      </div>
-      <div
-        onDragOver={allowDrop}
-        onDrop={(e) => handleDropTo(e, { side: 'opponent', zone: 'order' })}
-      >
-        <ZoneBay
-          x={oOrder.x}
-          y={oOrder.y}
-          width={oOrder.w}
-          height={oOrder.h}
-          label={'ORDER\nZONE'}
-          subLabel={
-            battle.opponent.orderZone.length === 0
-              ? '監獄 / 設置 / 計量'
-              : undefined
-          }
-          count={battle.opponent.orderZone.length}
-          cardVisual={
-            battle.opponent.orderZone.length > 0
-              ? {
-                  mode: 'face',
-                  card: cards[
-                    battle.opponent.orderZone[
-                      battle.opponent.orderZone.length - 1
-                    ].cardId
-                  ],
-                  stackDepth: battle.opponent.orderZone.length,
-                }
-              : null
-          }
-          onClick={() =>
-            setModal({ kind: 'pile', ref: { side: 'opponent', zone: 'order' } })
-          }
-        />
-      </div>
+      {/* ORDER ZONE (Player & Opponent) — Draggable Top Card + Hover Zoom */}
+      {(
+        [
+          { side: 'player' as Side, box: pOrder, list: battle.player.orderZone, active: true },
+          { side: 'opponent' as Side, box: oOrder, list: battle.opponent.orderZone, active: false },
+        ]
+      ).map(({ side, box, list, active }) => {
+        const top = list[list.length - 1];
+        const def = top ? cards[top.cardId] : undefined;
+        return (
+          <div
+            key={`order-${side}`}
+            onDragOver={allowDrop}
+            onDrop={(e) => handleDropTo(e, { side, zone: 'order' })}
+          >
+            <ZoneBay
+              x={box.x}
+              y={box.y}
+              width={box.w}
+              height={box.h}
+              label={'ORDER\nZONE'}
+              subLabel={list.length === 0 ? '監獄 / 設置 / 計量' : undefined}
+              count={list.length}
+              cardVisual={
+                top
+                  ? { mode: 'face', card: def, stackDepth: list.length }
+                  : null
+              }
+              active={active}
+              onClick={() => setModal({ kind: 'pile', ref: { side, zone: 'order' } })}
+            />
+            {top && (
+              <div
+                draggable
+                onDragStart={(e) => {
+                  e.stopPropagation();
+                  handleHoverZoom(null);
+                  e.dataTransfer.setData(
+                    DRAG_DATA_MIME,
+                    JSON.stringify({ instanceId: top.instanceId, from: { side, zone: 'order' } })
+                  );
+                  e.dataTransfer.effectAllowed = 'move';
+                }}
+                onMouseEnter={(e) => {
+                  battle.setInspectCard(top.cardId);
+                  if (def) handleHoverZoom(def, e.currentTarget.getBoundingClientRect());
+                }}
+                onMouseLeave={() => handleHoverZoom(null)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setModal({ kind: 'pile', ref: { side, zone: 'order' } });
+                }}
+                onContextMenu={(e) => openContextForCard(e, top, { side, zone: 'order' })}
+                style={{ left: box.x, top: box.y, width: box.w, height: box.h, zIndex: 12 }}
+                title="點擊檢視指令區 · 拖拉移出頂部卡牌 · 右鍵選單"
+                className="absolute cursor-grab active:cursor-grabbing"
+              />
+            )}
+          </div>
+        );
+      })}
 
       {/* DAMAGE ZONE (Player & Opponent) */}
       {renderDamageCards('player', pDmg, false)}
       {renderDamageCards('opponent', oDmg, true)}
 
-      {/* BIND ZONE (Player & Opponent) */}
-      <div
-        onDragOver={allowDrop}
-        onDrop={(e) =>
-          handleDropTo(e, { side: 'player', zone: 'bind' })
-        }
-      >
-        <ZoneBay
-          x={pBind.x}
-          y={pBind.y}
-          width={pBind.w}
-          height={pBind.h}
-          label="BIND"
-          subLabel={`表${
-            battle.player.bindZone.filter((c) => !c.faceDown).length
-          } / 裏${
-            battle.player.bindZone.filter((c) => c.faceDown).length
-          }`}
-          count={battle.player.bindZone.length}
-          cardVisual={
-            battle.player.bindZone.length > 0
-              ? (() => {
-                  const top =
-                    battle.player.bindZone[battle.player.bindZone.length - 1];
-                  return {
-                    mode: top.faceDown ? 'back' : 'face',
-                    card: cards[top.cardId],
-                    stackDepth: battle.player.bindZone.length,
-                  };
-                })()
-              : null
-          }
-          onClick={() =>
-            setModal({ kind: 'pile', ref: { side: 'player', zone: 'bind' } })
-          }
-        />
-      </div>
-      <div
-        onDragOver={allowDrop}
-        onDrop={(e) =>
-          handleDropTo(e, { side: 'opponent', zone: 'bind' })
-        }
-      >
-        <ZoneBay
-          x={oBind.x}
-          y={oBind.y}
-          width={oBind.w}
-          height={oBind.h}
-          label="BIND"
-          subLabel={`表${
-            battle.opponent.bindZone.filter((c) => !c.faceDown).length
-          } / 裏${
-            battle.opponent.bindZone.filter((c) => c.faceDown).length
-          }`}
-          count={battle.opponent.bindZone.length}
-          cardVisual={
-            battle.opponent.bindZone.length > 0
-              ? (() => {
-                  const top =
-                    battle.opponent.bindZone[
-                      battle.opponent.bindZone.length - 1
-                    ];
-                  return {
-                    mode: top.faceDown ? 'back' : 'face',
-                    card: top.faceDown ? undefined : cards[top.cardId],
-                    stackDepth: battle.opponent.bindZone.length,
-                  };
-                })()
-              : null
-          }
-          onClick={() =>
-            setModal({ kind: 'pile', ref: { side: 'opponent', zone: 'bind' } })
-          }
-        />
-      </div>
+      {/* BIND ZONE (Player & Opponent) — Draggable Top Card + Hover Zoom */}
+      {(
+        [
+          { side: 'player' as Side, box: pBind, list: battle.player.bindZone },
+          { side: 'opponent' as Side, box: oBind, list: battle.opponent.bindZone },
+        ]
+      ).map(({ side, box, list }) => {
+        const top = list[list.length - 1];
+        const isHidden = Boolean(
+          top && top.faceDown && side === 'opponent' && battle.mode === 'multiplayer'
+        );
+        const def = top && !isHidden ? cards[top.cardId] : undefined;
+        return (
+          <div
+            key={`bind-${side}`}
+            onDragOver={allowDrop}
+            onDrop={(e) => handleDropTo(e, { side, zone: 'bind' })}
+          >
+            <ZoneBay
+              x={box.x}
+              y={box.y}
+              width={box.w}
+              height={box.h}
+              label="BIND"
+              subLabel={`表${list.filter((c) => !c.faceDown).length} / 裏${
+                list.filter((c) => c.faceDown).length
+              }`}
+              count={list.length}
+              cardVisual={
+                top
+                  ? {
+                      mode: top.faceDown ? 'back' : 'face',
+                      card: top.faceDown ? undefined : cards[top.cardId],
+                      stackDepth: list.length,
+                    }
+                  : null
+              }
+              onClick={() => setModal({ kind: 'pile', ref: { side, zone: 'bind' } })}
+            />
+            {top && (
+              <div
+                draggable={!isHidden}
+                onDragStart={(e) => {
+                  if (isHidden) {
+                    e.preventDefault();
+                    return;
+                  }
+                  e.stopPropagation();
+                  handleHoverZoom(null);
+                  e.dataTransfer.setData(
+                    DRAG_DATA_MIME,
+                    JSON.stringify({ instanceId: top.instanceId, from: { side, zone: 'bind' } })
+                  );
+                  e.dataTransfer.effectAllowed = 'move';
+                }}
+                onMouseEnter={(e) => {
+                  if (!isHidden) {
+                    battle.setInspectCard(top.cardId);
+                    if (def) handleHoverZoom(def, e.currentTarget.getBoundingClientRect());
+                  }
+                }}
+                onMouseLeave={() => handleHoverZoom(null)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setModal({ kind: 'pile', ref: { side, zone: 'bind' } });
+                }}
+                onContextMenu={(e) => openContextForCard(e, top, { side, zone: 'bind' })}
+                style={{ left: box.x, top: box.y, width: box.w, height: box.h, zIndex: 12 }}
+                title={
+                  isHidden
+                    ? '點擊檢視 BIND 區'
+                    : '點擊檢視 BIND 區 · 拖拉移出頂部卡牌 · 右鍵選單'
+                }
+                className={`absolute ${
+                  isHidden ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'
+                }`}
+              />
+            )}
+          </div>
+        );
+      })}
 
       {/* TRIGGER CHECK ZONE */}
       {renderTriggerBox('player', pTrig)}
@@ -1253,22 +1325,22 @@ export const BattleBoardView: React.FC = () => {
             <motion.div
               key={battle.lastMove.id}
               initial={{
-                x: fromBox.x + fromBox.w / 2 - 44,
-                y: fromBox.y + fromBox.h / 2 - 62,
+                x: fromBox.x + fromBox.w / 2 - UNIT_W / 2,
+                y: fromBox.y + fromBox.h / 2 - UNIT_H / 2,
                 scale: 0.9,
                 opacity: 0.95,
               }}
               animate={{
-                x: toBox.x + toBox.w / 2 - 44,
-                y: toBox.y + toBox.h / 2 - 62,
+                x: toBox.x + toBox.w / 2 - UNIT_W / 2,
+                y: toBox.y + toBox.h / 2 - UNIT_H / 2,
                 scale: [0.95, 1.1, 1],
                 opacity: [0.95, 1, 0.85],
               }}
               exit={{ opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
               style={{
-                width: 88,
-                height: 124,
+                width: UNIT_W,
+                height: UNIT_H,
                 background: isBack
                   ? 'linear-gradient(155deg, #252830 0%, #121418 100%)'
                   : 'linear-gradient(155deg, #323640 0%, #191B20 100%)',
@@ -1370,10 +1442,10 @@ export const BattleBoardView: React.FC = () => {
         </div>
       )}
 
-      {/* Top-Left Minimal Turn / Phase Bar */}
+      {/* Top-Left Minimal Turn / Phase Bar (+20%) */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="absolute left-[20px] top-[10px] z-30 flex items-center gap-[6px] px-[10px] py-[6px] rounded-[6px] bg-[#1A1C21]/95 border border-[#6E7480]/55 shadow-[0_6px_16px_rgba(0,0,0,0.6)]"
+        className="absolute left-[20px] top-[10px] z-30 flex items-center gap-[8px] px-[12px] py-[7px] rounded-[7px] bg-[#1A1C21]/95 border border-[#6E7480]/55 shadow-[0_6px_16px_rgba(0,0,0,0.6)]"
       >
         <button
           onClick={() => {
@@ -1384,23 +1456,23 @@ export const BattleBoardView: React.FC = () => {
             }
             setView('lobby');
           }}
-          className="flex items-center gap-[4px] px-[8px] py-[3px] rounded-[4px] bg-[#14161A] border border-[#3E434D] text-[11px] font-bold text-[#9AA1AE] hover:text-white hover:border-[#8B929E] cursor-pointer"
+          className="flex items-center gap-[5px] px-[10px] py-[4px] rounded-[5px] bg-[#14161A] border border-[#3E434D] text-[13px] font-bold text-[#9AA1AE] hover:text-white hover:border-[#8B929E] cursor-pointer"
         >
-          <ArrowLeft className="w-[12px] h-[12px]" />
+          <ArrowLeft className="w-[14px] h-[14px]" />
           {battle.mode === 'multiplayer' ? '離開房間' : '大廳'}
         </button>
 
         {battle.mode === 'multiplayer' && battle.roomCode && (
-          <span className="px-[7px] py-[3px] rounded-[4px] bg-[#24272D] border border-[#8B929E] font-display text-[10px] font-bold text-white">
+          <span className="px-[8px] py-[4px] rounded-[5px] bg-[#24272D] border border-[#8B929E] font-display text-[12px] font-bold text-white">
             {battle.roomCode}
           </span>
         )}
 
-        <span className="font-display text-[12px] font-extrabold text-[#E6E9EF] px-[4px]">
+        <span className="font-display text-[14px] font-extrabold text-[#E6E9EF] px-[5px]">
           TURN {battle.turn}
         </span>
 
-        <div className="flex items-center gap-[4px]">
+        <div className="flex items-center gap-[5px]">
           {PHASES.map((p) => {
             const active = p === battle.phase;
             return (
@@ -1411,7 +1483,7 @@ export const BattleBoardView: React.FC = () => {
                   if (p === 'STAND') battle.standAll('player');
                   if (p === 'END') battle.clearTurnMods('player');
                 }}
-                className={`px-[7px] py-[3px] rounded-[4px] font-display text-[10px] font-bold transition-colors cursor-pointer ${
+                className={`px-[9px] py-[4px] rounded-[5px] font-display text-[12px] font-bold transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#D4D8DF] text-[#111214] border border-white'
                     : 'bg-[#14161A] text-[#8B929E] border border-[#3E434D] hover:border-[#7A818E]'
@@ -1425,7 +1497,7 @@ export const BattleBoardView: React.FC = () => {
 
         <button
           onClick={() => battle.nextPhase()}
-          className="px-[7px] py-[3px] rounded-[4px] bg-[#24272D] border border-[#6E7480] font-display text-[10px] font-bold text-white hover:border-white cursor-pointer"
+          className="px-[9px] py-[4px] rounded-[5px] bg-[#24272D] border border-[#6E7480] font-display text-[12px] font-bold text-white hover:border-white cursor-pointer"
           title="下一階段"
         >
           NEXT →
@@ -1433,58 +1505,58 @@ export const BattleBoardView: React.FC = () => {
 
         <button
           onClick={() => battle.toggleInspector()}
-          className={`flex items-center gap-[3px] px-[7px] py-[3px] rounded-[4px] border text-[11px] font-bold cursor-pointer ${
+          className={`flex items-center gap-[4px] px-[9px] py-[4px] rounded-[5px] border text-[13px] font-bold cursor-pointer ${
             battle.inspectorOpen
               ? 'bg-[#D4D8DF] text-[#111214] border-white'
               : 'bg-[#1E2025] border-[#525866] text-[#B8BFC9]'
           }`}
           title="卡牌詳情 (快捷鍵 C)"
         >
-          <Eye className="w-[11px] h-[11px]" />
+          <Eye className="w-[13px] h-[13px]" />
           詳情
         </button>
 
         <button
           onClick={() => battle.toggleMute()}
-          className="p-[4px] rounded-[4px] bg-[#1E2025] border border-[#525866] text-[#B8BFC9] hover:border-white cursor-pointer"
+          className="p-[5px] rounded-[5px] bg-[#1E2025] border border-[#525866] text-[#B8BFC9] hover:border-white cursor-pointer"
           title={battle.sfxMuted ? '開啟音效' : '靜音'}
         >
           {battle.sfxMuted ? (
-            <VolumeX className="w-[12px] h-[12px]" />
+            <VolumeX className="w-[14px] h-[14px]" />
           ) : (
-            <Volume2 className="w-[12px] h-[12px]" />
+            <Volume2 className="w-[14px] h-[14px]" />
           )}
         </button>
 
         <button
           onClick={() => battle.undo()}
           disabled={battle.history.length === 0}
-          className="flex items-center gap-[3px] px-[7px] py-[3px] rounded-[4px] bg-[#1E2025] border border-[#525866] text-[11px] font-bold text-[#B8BFC9] hover:border-white disabled:opacity-40 cursor-pointer"
+          className="flex items-center gap-[4px] px-[9px] py-[4px] rounded-[5px] bg-[#1E2025] border border-[#525866] text-[13px] font-bold text-[#B8BFC9] hover:border-white disabled:opacity-40 cursor-pointer"
           title="復原上一步 (Ctrl+Z)"
         >
-          <RotateCcw className="w-[11px] h-[11px]" />
+          <RotateCcw className="w-[13px] h-[13px]" />
           復原
         </button>
 
         <button
           onClick={() => setShowLogs((v) => !v)}
-          className={`flex items-center gap-[3px] px-[7px] py-[3px] rounded-[4px] border text-[11px] font-bold cursor-pointer ${
+          className={`flex items-center gap-[4px] px-[9px] py-[4px] rounded-[5px] border text-[13px] font-bold cursor-pointer ${
             showLogs
               ? 'bg-[#D4D8DF] text-[#111214] border-white'
               : 'bg-[#1E2025] border-[#525866] text-[#B8BFC9]'
           }`}
         >
-          <List className="w-[11px] h-[11px]" />
+          <List className="w-[13px] h-[13px]" />
           紀錄
         </button>
 
         {battle.mode === 'multiplayer' && battle.roomCode ? (
           <button
             onClick={() => rollRoomDice(battle.roomCode!)}
-            className="flex items-center gap-[3px] px-[7px] py-[3px] rounded-[4px] bg-[#1E2025] border border-[#525866] text-[11px] font-bold text-[#B8BFC9] hover:border-white cursor-pointer"
+            className="flex items-center gap-[4px] px-[9px] py-[4px] rounded-[5px] bg-[#1E2025] border border-[#525866] text-[13px] font-bold text-[#B8BFC9] hover:border-white cursor-pointer"
             title="雙方擲骰比大小"
           >
-            <Dices className="w-[11px] h-[11px]" />
+            <Dices className="w-[13px] h-[13px]" />
             {battle.diceResult
               ? `${battle.diceResult.host}v${battle.diceResult.guest}`
               : '擲骰'}
@@ -1492,10 +1564,10 @@ export const BattleBoardView: React.FC = () => {
         ) : (
           <button
             onClick={() => battle.initSoloMatch(playerDeck, defaultOppDeck, cards)}
-            className="flex items-center gap-[3px] px-[7px] py-[3px] rounded-[4px] bg-[#1E2025] border border-[#525866] text-[11px] font-bold text-[#B8BFC9] hover:border-white cursor-pointer"
+            className="flex items-center gap-[4px] px-[9px] py-[4px] rounded-[5px] bg-[#1E2025] border border-[#525866] text-[13px] font-bold text-[#B8BFC9] hover:border-white cursor-pointer"
             title="重新洗牌開局"
           >
-            <RefreshCw className="w-[11px] h-[11px]" />
+            <RefreshCw className="w-[13px] h-[13px]" />
             重開
           </button>
         )}
@@ -1514,9 +1586,9 @@ export const BattleBoardView: React.FC = () => {
           }}
           style={{
             left: oppStartX + idx * oppStep,
-            top: -104,
-            width: CARD_W,
-            height: CARD_H,
+            top: -120,
+            width: HAND_W,
+            height: HAND_H,
             background: 'linear-gradient(155deg, #252830 0%, #15171B 100%)',
           }}
           className="absolute rounded-[6px] border-[1.5px] border-[#525866] shadow-lg cursor-pointer"
@@ -1532,7 +1604,7 @@ export const BattleBoardView: React.FC = () => {
       <div
         onDragOver={allowDrop}
         onDrop={(e) => handleDropTo(e, { side: 'player', zone: 'hand' })}
-        className="absolute inset-x-0 bottom-0 h-[170px] pointer-events-none"
+        className="absolute inset-x-0 bottom-0 h-[192px] pointer-events-none"
       >
         {hand.map((c, idx) => {
           const isHovered = hoveredHandId === c.instanceId;
@@ -1541,7 +1613,7 @@ export const BattleBoardView: React.FC = () => {
               key={c.instanceId}
               style={{
                 left: handStartX + idx * handStep,
-                bottom: isHovered ? 34 : 16,
+                bottom: isHovered ? 38 : 16,
                 zIndex: isHovered ? 35 : 15 + idx,
               }}
               onMouseEnter={() => setHoveredHandId(c.instanceId)}
@@ -1552,8 +1624,8 @@ export const BattleBoardView: React.FC = () => {
                 instance={c}
                 def={cards[c.cardId]}
                 zoneRef={{ side: 'player', zone: 'hand' }}
-                width={CARD_W}
-                height={CARD_H}
+                width={HAND_W}
+                height={HAND_H}
                 onHover={(cid) => battle.setInspectCard(cid)}
                 onHoverZoom={handleHoverZoom}
                 onClick={(e) =>

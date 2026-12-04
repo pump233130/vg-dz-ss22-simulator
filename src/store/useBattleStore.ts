@@ -65,6 +65,15 @@ export interface LastMoveState {
   faceDown?: boolean;
 }
 
+export interface ActiveAttackState {
+  attackerSide: Side;
+  attackerCircle: 'v' | 0 | 1 | 2 | 3 | 4;
+  boosterSide?: Side;
+  boosterCircle?: 0 | 1 | 2 | 3 | 4;
+  boostPower: number;
+  targetLabel: string;
+}
+
 export interface BattleSnapshot {
   turn: number;
   phase: Phase;
@@ -93,6 +102,7 @@ interface BattleState extends BattleSnapshot {
   opponentDeckId: string;
   cardsCatalog: Record<string, CardDefinition>;
   attackBeam: AttackBeamState | null;
+  activeAttack: ActiveAttackState | null;
   triggerFlash: TriggerFlashState | null;
   lastMove: LastMoveState | null;
   logs: BattleLogEntry[];
@@ -168,6 +178,12 @@ interface BattleState extends BattleSnapshot {
     targetLabel: string,
     boosterRef?: ZoneRef
   ) => void;
+  boostUnit: (
+    side: Side,
+    boosterIndex: 0 | 1 | 2 | 3 | 4,
+    targetCircle: 'v' | 0 | 1
+  ) => void;
+  endAttack: () => void;
   setCardsCatalog: (catalog: Record<string, CardDefinition>) => void;
   clearAttackBeam: () => void;
   clearTriggerFlash: () => void;
@@ -506,7 +522,8 @@ export const useBattleStore = create<BattleState>((set, get) => {
       st.myRole,
       st.lastMove,
       st.attackBeam,
-      st.logs
+      st.logs,
+      st.activeAttack
     );
     pushRoomState(st.roomCode, st.myRole, nextSeq, roomState).catch(() => {});
   };
@@ -529,6 +546,7 @@ export const useBattleStore = create<BattleState>((set, get) => {
   opponent: emptyBoard(),
   guardianZone: [],
   attackBeam: null,
+  activeAttack: null,
   triggerFlash: null,
   lastMove: null,
   logs: [],
@@ -558,6 +576,7 @@ export const useBattleStore = create<BattleState>((set, get) => {
       opponent,
       guardianZone: [],
       attackBeam: null,
+      activeAttack: null,
       triggerFlash: null,
       lastMove: null,
       history: [],
@@ -591,6 +610,7 @@ export const useBattleStore = create<BattleState>((set, get) => {
       guardianZone: local.guardianZone,
       lastMove: local.lastMove,
       attackBeam: local.attackBeam,
+      activeAttack: local.activeAttack,
       logs: local.logs,
       history: [],
       triggerFlash: null,
@@ -636,6 +656,7 @@ export const useBattleStore = create<BattleState>((set, get) => {
       guardianZone: local.guardianZone,
       lastMove: local.lastMove,
       attackBeam: local.attackBeam,
+      activeAttack: local.activeAttack,
       logs: local.logs,
     });
   },
@@ -651,6 +672,7 @@ export const useBattleStore = create<BattleState>((set, get) => {
       opponentConnected: false,
       lastMove: null,
       attackBeam: null,
+      activeAttack: null,
     });
   },
 
@@ -1169,6 +1191,10 @@ export const useBattleStore = create<BattleState>((set, get) => {
     const history = pushHistory(state);
     const snap = cloneSnapshot(state);
     let attackerName = '單位';
+    const attackerSide: Side = from.side === 'shared' ? 'player' : from.side;
+    const attackerCircle: 'v' | 0 | 1 | 2 | 3 | 4 =
+      from.zone === 'v' ? 'v' : from.zone === 'r' ? from.index : 'v';
+
     if (from.side !== 'shared' && (from.zone === 'v' || from.zone === 'r')) {
       const slot =
         from.zone === 'v'
@@ -1179,7 +1205,18 @@ export const useBattleStore = create<BattleState>((set, get) => {
         attackerName = state.cardsCatalog[slot.mainCard.cardId]?.name ?? attackerName;
       }
     }
-    let boostLabel = '';
+
+    const sameAttacker =
+      state.activeAttack &&
+      state.activeAttack.attackerSide === attackerSide &&
+      state.activeAttack.attackerCircle === attackerCircle;
+    let boostPower = sameAttacker ? state.activeAttack!.boostPower : 0;
+    let boosterSide = sameAttacker ? state.activeAttack?.boosterSide : undefined;
+    let boosterCircle = sameAttacker
+      ? state.activeAttack?.boosterCircle
+      : undefined;
+
+    let boostLabel = boostPower > 0 ? ' (Boost)' : '';
     if (
       boosterRef &&
       boosterRef.side !== 'shared' &&
@@ -1188,18 +1225,111 @@ export const useBattleStore = create<BattleState>((set, get) => {
       const bSlot = snap[boosterRef.side].rCircles[boosterRef.index];
       if (bSlot.mainCard && !bSlot.mainCard.locked) {
         bSlot.mainCard.rested = true;
+        boosterSide = boosterRef.side;
+        boosterCircle = boosterRef.index;
         boostLabel = ' (Boost)';
       }
     }
+
+    const beamPower = totalPower + (sameAttacker ? state.activeAttack!.boostPower : 0);
     sfx.attack();
     set({
       ...snap,
       history,
-      attackBeam: { id: Date.now(), ...coords, power: totalPower },
+      attackBeam: { id: Date.now(), ...coords, power: beamPower },
+      activeAttack: {
+        attackerSide,
+        attackerCircle,
+        boosterSide,
+        boosterCircle,
+        boostPower,
+        targetLabel,
+      },
       logs: addLog(
         state.logs,
-        `${attackerName}${boostLabel} (${totalPower}) 攻擊 ${targetLabel}`
+        `${attackerName}${boostLabel} (${beamPower}) 攻擊 ${targetLabel}`
       ),
+    });
+    syncNow();
+  },
+
+  boostUnit: (side, boosterIndex, targetCircle) => {
+    const state = get();
+    const bCard = state[side].rCircles[boosterIndex].mainCard;
+    if (!bCard || bCard.locked) return;
+    const targetCard =
+      targetCircle === 'v'
+        ? state[side].vCircle.mainCard
+        : state[side].rCircles[targetCircle].mainCard;
+    if (!targetCard) return;
+
+    const history = pushHistory(state);
+    const snap = cloneSnapshot(state);
+    const snapB = snap[side].rCircles[boosterIndex].mainCard;
+    if (snapB) snapB.rested = true;
+
+    const bDef = state.cardsCatalog[bCard.cardId];
+    const tDef = state.cardsCatalog[targetCard.cardId];
+    const bPower = (bDef?.power ?? 0) + bCard.powerMod;
+    const sameTarget =
+      state.activeAttack &&
+      state.activeAttack.attackerSide === side &&
+      state.activeAttack.attackerCircle === targetCircle;
+
+    const nextActiveAttack: ActiveAttackState = {
+      attackerSide: side,
+      attackerCircle: targetCircle,
+      boosterSide: side,
+      boosterCircle: boosterIndex,
+      boostPower: (sameTarget ? state.activeAttack!.boostPower : 0) + bPower,
+      targetLabel: sameTarget ? state.activeAttack!.targetLabel : '支援待機',
+    };
+
+    sfx.rest();
+    set({
+      ...snap,
+      history,
+      activeAttack: nextActiveAttack,
+      logs: addLog(
+        state.logs,
+        `${sideLabel(side)}「${bDef?.name ?? bCard.cardId}」(+${bPower}) 支援「${
+          tDef?.name ?? targetCard.cardId
+        }」`
+      ),
+    });
+    syncNow();
+  },
+
+  endAttack: () => {
+    const state = get();
+    if (!state.activeAttack && state.guardianZone.length === 0) return;
+    const history = pushHistory(state);
+    const snap = cloneSnapshot(state);
+    const firstCard = snap.guardianZone[0];
+    for (const g of snap.guardianZone) {
+      g.rested = false;
+      g.powerMod = 0;
+      g.critMod = 0;
+      if (!isTokenCard(g.cardId, state.cardsCatalog)) {
+        snap[g.ownerSide].dropZone.push(g);
+      }
+    }
+    snap.guardianZone = [];
+    sfx.place();
+    set({
+      ...snap,
+      history,
+      activeAttack: null,
+      attackBeam: null,
+      lastMove: firstCard
+        ? {
+            id: Date.now() + uidCounter++,
+            cardId: firstCard.cardId,
+            from: { side: 'shared', zone: 'g' },
+            to: { side: firstCard.ownerSide, zone: 'drop' },
+          }
+        : state.lastMove,
+      logs: addLog(state.logs, '結束攻擊，清空中央 G 區'),
     });
     syncNow();
   },
@@ -1248,6 +1378,7 @@ export const useBattleStore = create<BattleState>((set, get) => {
       ...prev,
       history: state.history.slice(0, -1),
       attackBeam: null,
+      activeAttack: null,
       lastMove: null,
       logs: addLog(state.logs, '↺ 已復原上一步操作'),
     });

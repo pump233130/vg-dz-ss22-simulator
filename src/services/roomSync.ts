@@ -9,6 +9,7 @@ import {
   PlayerBoardState,
 } from '../types/vg';
 import type {
+  ActiveAttackState,
   AttackBeamState,
   BattleLogEntry,
   BattleSnapshot,
@@ -27,6 +28,7 @@ export interface RoomMatchState {
   guardianZone: CardInstance[];
   lastMove: LastMoveState | null;
   attackBeam: AttackBeamState | null;
+  activeAttack?: ActiveAttackState | null;
   logs: BattleLogEntry[];
 }
 
@@ -147,6 +149,7 @@ export function normalizeRoomMatchState(
     guardianZone: toArray<CardInstance>(raw.guardianZone),
     lastMove: raw.lastMove ?? null,
     attackBeam: raw.attackBeam ?? null,
+    activeAttack: raw.activeAttack ?? null,
     logs: toArray<BattleLogEntry>(raw.logs),
   };
 }
@@ -216,6 +219,7 @@ export function roomToLocalSnapshot(
 ): BattleSnapshot & {
   lastMove: LastMoveState | null;
   attackBeam: AttackBeamState | null;
+  activeAttack: ActiveAttackState | null;
   logs: BattleLogEntry[];
 } {
   const roomState = normalizeRoomMatchState(rawState);
@@ -229,6 +233,9 @@ export function roomToLocalSnapshot(
       guardianZone: structuredClone(roomState.guardianZone),
       lastMove: roomState.lastMove ? structuredClone(roomState.lastMove) : null,
       attackBeam: roomState.attackBeam ? structuredClone(roomState.attackBeam) : null,
+      activeAttack: roomState.activeAttack
+        ? structuredClone(roomState.activeAttack)
+        : null,
       logs: structuredClone(roomState.logs),
     };
   }
@@ -251,9 +258,18 @@ export function roomToLocalSnapshot(
       ? {
           ...roomState.attackBeam,
           fromX: 1920 - roomState.attackBeam.fromX,
-          fromY: 972 - roomState.attackBeam.fromY,
+          fromY: 968 - roomState.attackBeam.fromY,
           toX: 1920 - roomState.attackBeam.toX,
-          toY: 972 - roomState.attackBeam.toY,
+          toY: 968 - roomState.attackBeam.toY,
+        }
+      : null,
+    activeAttack: roomState.activeAttack
+      ? {
+          ...roomState.activeAttack,
+          attackerSide: flipSide(roomState.activeAttack.attackerSide),
+          boosterSide: roomState.activeAttack.boosterSide
+            ? flipSide(roomState.activeAttack.boosterSide)
+            : undefined,
         }
       : null,
     logs: structuredClone(roomState.logs),
@@ -268,7 +284,8 @@ export function localToRoomSnapshot(
   myRole: RoomRole,
   lastMove: LastMoveState | null,
   attackBeam: AttackBeamState | null,
-  logs: BattleLogEntry[]
+  logs: BattleLogEntry[],
+  activeAttack: ActiveAttackState | null = null
 ): RoomMatchState {
   if (myRole === 'host') {
     return {
@@ -280,6 +297,7 @@ export function localToRoomSnapshot(
       guardianZone: structuredClone(localSnap.guardianZone),
       lastMove: lastMove ? structuredClone(lastMove) : null,
       attackBeam: attackBeam ? structuredClone(attackBeam) : null,
+      activeAttack: activeAttack ? structuredClone(activeAttack) : null,
       logs: structuredClone(logs),
     };
   }
@@ -302,9 +320,18 @@ export function localToRoomSnapshot(
       ? {
           ...attackBeam,
           fromX: 1920 - attackBeam.fromX,
-          fromY: 972 - attackBeam.fromY,
+          fromY: 968 - attackBeam.fromY,
           toX: 1920 - attackBeam.toX,
-          toY: 972 - attackBeam.toY,
+          toY: 968 - attackBeam.toY,
+        }
+      : null,
+    activeAttack: activeAttack
+      ? {
+          ...activeAttack,
+          attackerSide: flipSide(activeAttack.attackerSide),
+          boosterSide: activeAttack.boosterSide
+            ? flipSide(activeAttack.boosterSide)
+            : undefined,
         }
       : null,
     logs: structuredClone(logs),

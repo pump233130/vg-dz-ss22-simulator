@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Lock } from 'lucide-react';
+import { Lock, RotateCcw } from 'lucide-react';
 import { CardDefinition, CardInstance } from '../../types/vg';
 import { ZoneRef } from '../../store/useBattleStore';
 
@@ -16,10 +16,14 @@ interface BoardCardProps {
   markers?: string[];
   personaActive?: boolean;
   divineUsed?: boolean;
+  attackPower?: number | null;
+  isAttacking?: boolean;
   isAttackSource?: boolean;
   isAttackTarget?: boolean;
   className?: string;
   onClick?: (e: React.MouseEvent) => void;
+  onDoubleClick?: (e: React.MouseEvent) => void;
+  onStand?: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
   onHover?: (cardId: string) => void;
   onHoverZoom?: (card: CardDefinition | null, rect?: DOMRect) => void;
@@ -32,18 +36,22 @@ export const BoardCard: React.FC<BoardCardProps> = ({
   instance,
   def,
   zoneRef,
-  width = 88,
-  height = 124,
+  width = 104,
+  height = 146,
   stackCount = 0,
   armsLeft,
   armsRight,
   markers = [],
   personaActive = false,
   divineUsed = false,
+  attackPower = null,
+  isAttacking = false,
   isAttackSource = false,
   isAttackTarget = false,
   className = '',
   onClick,
+  onDoubleClick,
+  onStand,
   onContextMenu,
   onHover,
   onHoverZoom,
@@ -51,6 +59,7 @@ export const BoardCard: React.FC<BoardCardProps> = ({
 }) => {
   const basePower = def?.power ?? 0;
   const totalPower = basePower + instance.powerMod;
+  const displayPower = attackPower ?? totalPower;
   const baseCrit = def?.critical ?? 1;
   const totalCrit = Math.max(0, baseCrit + instance.critMod);
   const isBuffed = instance.powerMod !== 0;
@@ -65,17 +74,16 @@ export const BoardCard: React.FC<BoardCardProps> = ({
   };
 
   const stackEdges = Math.min(3, stackCount);
+  const showStatPill =
+    !instance.faceDown &&
+    !instance.locked &&
+    (attackPower !== null ||
+      isBuffed ||
+      personaActive ||
+      (totalCrit !== 1 && baseCrit > 0));
 
   return (
-    <motion.div
-      layout
-      initial={{ scale: 0.92, opacity: 0.6 }}
-      animate={{
-        scale: 1,
-        opacity: 1,
-        rotate: instance.rested ? 90 : 0,
-      }}
-      transition={{ type: 'spring', stiffness: 360, damping: 26 }}
+    <div
       style={{ width, height }}
       className={`relative shrink-0 select-none ${className}`}
       onMouseEnter={(e) => {
@@ -86,131 +94,128 @@ export const BoardCard: React.FC<BoardCardProps> = ({
       }}
       onMouseLeave={() => onHoverZoom?.(null)}
       onClick={onClick}
+      onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
     >
-      {/* Physical Stacked Card Edges Underneath (Soul / X-overDress) */}
-      {Array.from({ length: stackEdges }).map((_, i) => {
-        const layer = stackEdges - i;
-        return (
-          <div
-            key={`stack-edge-${layer}`}
-            style={{
-              transform: `translate(${-layer * 3}px, ${layer * 3}px)`,
-            }}
-            className="absolute inset-0 rounded-[6px] bg-[#181A1F] border border-[#5A606D] pointer-events-none"
-          />
-        );
-      })}
-
-      <div
-        draggable
-        onDragStart={handleDragStart}
-        style={{
-          background:
-            instance.faceDown || instance.locked
-              ? 'linear-gradient(155deg, #252830 0%, #121418 100%)'
-              : 'linear-gradient(155deg, #323640 0%, #191B20 100%)',
+      {/* Rotatable Physical Card & Stack Wrapper */}
+      <motion.div
+        layout
+        initial={{ scale: 0.92, opacity: 0.6 }}
+        animate={{
+          scale: 1,
+          opacity: 1,
+          rotate: instance.rested ? 90 : 0,
         }}
-        className={`relative w-full h-full rounded-[6px] overflow-hidden cursor-grab active:cursor-grabbing transition-shadow ${
-          isAttackSource
-            ? 'border-2 border-white shadow-[0_0_18px_rgba(255,255,255,0.45)]'
-            : isAttackTarget
-            ? 'border-2 border-[#D4D8DF] shadow-[0_0_16px_rgba(212,216,223,0.4)]'
-            : instance.locked
-            ? 'border-[1.5px] border-[#9AA1AE]'
-            : 'border-[1.5px] border-[#7A818E] hover:border-[#E6E9EF]'
-        }`}
+        transition={{ type: 'spring', stiffness: 360, damping: 26 }}
+        className="relative w-full h-full"
       >
-        {instance.faceDown || instance.locked ? (
-          <div className="w-full h-full flex flex-col items-center justify-center p-[6px] gap-[4px]">
-            <div className="w-[74%] h-[78%] rounded-[4px] border border-[#3E434D] flex flex-col items-center justify-center gap-[4px]">
-              {instance.locked ? (
-                <>
-                  <Lock className="w-[16px] h-[16px] text-[#D4D8DF]" />
-                  <span className="font-display text-[9px] font-bold text-[#D4D8DF] tracking-[0.06em]">
-                    LOCK
+        {/* Physical Stacked Card Edges Underneath (Soul / X-overDress) */}
+        {Array.from({ length: stackEdges }).map((_, i) => {
+          const layer = stackEdges - i;
+          return (
+            <div
+              key={`stack-edge-${layer}`}
+              style={{
+                transform: `translate(${-layer * 3}px, ${layer * 3}px)`,
+              }}
+              className="absolute inset-0 rounded-[6px] bg-[#181A1F] border border-[#5A606D] pointer-events-none"
+            />
+          );
+        })}
+
+        <div
+          draggable
+          onDragStart={handleDragStart}
+          style={{
+            background:
+              instance.faceDown || instance.locked
+                ? 'linear-gradient(155deg, #252830 0%, #121418 100%)'
+                : 'linear-gradient(155deg, #323640 0%, #191B20 100%)',
+          }}
+          className={`relative w-full h-full rounded-[6px] overflow-hidden cursor-grab active:cursor-grabbing transition-shadow ${
+            isAttacking || isAttackSource
+              ? 'border-2 border-white shadow-[0_0_20px_rgba(255,255,255,0.55)]'
+              : isAttackTarget
+              ? 'border-2 border-[#D4D8DF] shadow-[0_0_16px_rgba(212,216,223,0.4)]'
+              : instance.locked
+              ? 'border-[1.5px] border-[#9AA1AE]'
+              : 'border-[1.5px] border-[#7A818E] hover:border-[#E6E9EF]'
+          }`}
+        >
+          {instance.faceDown || instance.locked ? (
+            <div className="w-full h-full flex flex-col items-center justify-center p-[6px] gap-[4px]">
+              <div className="w-[74%] h-[78%] rounded-[4px] border border-[#3E434D] flex flex-col items-center justify-center gap-[4px]">
+                {instance.locked ? (
+                  <>
+                    <Lock className="w-[18px] h-[18px] text-[#D4D8DF]" />
+                    <span className="font-display text-[10px] font-bold text-[#D4D8DF] tracking-[0.06em]">
+                      LOCK
+                    </span>
+                  </>
+                ) : (
+                  <span className="font-display text-[10px] font-bold text-[#6E7480] tracking-[0.08em]">
+                    VANGUARD
                   </span>
-                </>
-              ) : (
-                <span className="font-display text-[9px] font-bold text-[#6E7480] tracking-[0.08em]">
-                  VANGUARD
-                </span>
-              )}
+                )}
+              </div>
             </div>
-          </div>
-        ) : def?.imageUrl ? (
-          <>
+          ) : def?.imageUrl ? (
             <img
               src={def.imageUrl}
               alt={def.name}
               className="w-full h-full object-cover pointer-events-none"
             />
-            {(isBuffed || (totalCrit !== 1 && baseCrit > 0)) && (
-              <div className="absolute inset-x-0 bottom-0 h-[22px] bg-[#0D0F13]/85 px-[6px] flex items-center justify-between border-t border-[#3E434D]/60">
-                {isBuffed ? (
-                  <span className="font-display text-[11px] font-extrabold text-white">
-                    {totalPower}
+          ) : (
+            <>
+              <div className="relative flex items-center justify-between px-[7px] pt-[5px]">
+                <span className="font-display text-[12px] font-extrabold text-[#E6E9EF] drop-shadow">
+                  G{def?.grade ?? 0}
+                </span>
+                {def?.isSentinel && (
+                  <span className="px-[4px] py-[1px] rounded bg-[#D4D8DF] text-[#111214] font-display text-[9px] font-bold">
+                    PG
                   </span>
-                ) : (
-                  <span />
                 )}
-                {totalCrit !== 1 && baseCrit > 0 && (
-                  <span className="font-display text-[10px] font-bold text-white">
-                    ★{totalCrit}
+                {def?.isToken && (
+                  <span className="px-[4px] py-[1px] rounded bg-[#2B2F37] border border-[#8B929E] text-[#D4D8DF] font-display text-[9px] font-bold">
+                    TOK
+                  </span>
+                )}
+                {def?.triggerType && def.triggerType !== 'none' && (
+                  <span className="px-[4px] py-[1px] rounded bg-[#1E2025] border border-[#9AA1AE] text-[#E6E9EF] font-display text-[9px] font-bold uppercase">
+                    {def.triggerType.slice(0, 4)}
                   </span>
                 )}
               </div>
-            )}
-          </>
-        ) : (
-          <>
-            {/* Top row: Grade + Category/Token tag */}
-            <div className="relative flex items-center justify-between px-[7px] pt-[5px]">
-              <span className="font-display text-[11px] font-extrabold text-[#E6E9EF] drop-shadow">
-                G{def?.grade ?? 0}
-              </span>
-              {def?.isSentinel && (
-                <span className="px-[4px] py-[1px] rounded bg-[#D4D8DF] text-[#111214] font-display text-[8px] font-bold">
-                  PG
-                </span>
-              )}
-              {def?.isToken && (
-                <span className="px-[4px] py-[1px] rounded bg-[#2B2F37] border border-[#8B929E] text-[#D4D8DF] font-display text-[8px] font-bold">
-                  TOK
-                </span>
-              )}
-              {def?.triggerType && def.triggerType !== 'none' && (
-                <span className="px-[4px] py-[1px] rounded bg-[#1E2025] border border-[#9AA1AE] text-[#E6E9EF] font-display text-[8px] font-bold uppercase">
-                  {def.triggerType.slice(0, 4)}
-                </span>
-              )}
-            </div>
 
-            {/* Card Name */}
-            <div className="relative px-[7px] pt-[4px] text-[10px] font-medium leading-[1.22] text-[#E6E9EF] line-clamp-3 drop-shadow">
-              {def?.name ?? instance.cardId}
-            </div>
+              <div className="relative px-[7px] pt-[4px] text-[11px] font-medium leading-[1.22] text-[#E6E9EF] line-clamp-3 drop-shadow">
+                {def?.name ?? instance.cardId}
+              </div>
 
-            {/* Bottom Power / Crit Bar */}
-            <div className="absolute inset-x-0 bottom-0 h-[26px] bg-[#0D0F13]/92 px-[7px] flex items-center justify-between border-t border-[#3E434D]/60">
-              <span
-                className={`font-display text-[11px] font-extrabold ${
-                  isBuffed ? 'text-white' : 'text-[#B8BFC9]'
-                }`}
-              >
-                {totalPower}
-              </span>
-              {totalCrit !== 1 && baseCrit > 0 && (
-                <span className="font-display text-[10px] font-bold text-white">
-                  ★{totalCrit}
+              <div className="absolute inset-x-0 bottom-0 h-[28px] bg-[#0D0F13]/92 px-[7px] flex items-center justify-between border-t border-[#3E434D]/60">
+                <span className="font-display text-[13px] font-extrabold text-[#D4D8DF]">
+                  {totalPower}
                 </span>
-              )}
-            </div>
-          </>
-        )}
-      </div>
+              </div>
+            </>
+          )}
+        </div>
+      </motion.div>
 
-      {/* Soul / Stack Count Pill (clickable to pull cards out) */}
+      {/* UPRIGHT Overlays (never rotate 90deg when rested) */}
+      {instance.rested && !instance.locked && onStand && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onStand();
+          }}
+          title="點擊豎置回復 (Stand)／亦可雙擊卡片"
+          className="absolute -top-[10px] -left-[10px] w-[26px] h-[26px] rounded-full bg-[#E6E9EF] text-[#111214] border-2 border-white shadow-[0_4px_12px_rgba(0,0,0,0.85)] flex items-center justify-center hover:bg-white cursor-pointer z-30"
+        >
+          <RotateCcw className="w-[14px] h-[14px]" />
+        </button>
+      )}
+
       {stackCount > 0 && (
         <button
           onClick={(e) => {
@@ -218,53 +223,68 @@ export const BoardCard: React.FC<BoardCardProps> = ({
             onClickStack?.(e);
           }}
           title="點擊查看並拎出疊層／靈魂卡片"
-          className="absolute -top-[7px] -right-[7px] px-[5px] py-[1px] rounded bg-[#181A1F] border border-[#D4D8DF] font-display text-[9px] font-bold text-white shadow hover:bg-[#D4D8DF] hover:text-[#111214] cursor-pointer z-10"
+          className="absolute -top-[8px] -right-[8px] px-[6px] py-[2px] rounded bg-[#181A1F] border-[1.5px] border-[#D4D8DF] font-display text-[11px] font-extrabold text-white shadow hover:bg-[#D4D8DF] hover:text-[#111214] cursor-pointer z-20"
         >
           +{stackCount}
         </button>
       )}
 
-      {/* Arms Left / Right Indicators on V */}
       {armsLeft && (
-        <div className="absolute top-[36px] -left-[10px] px-[4px] py-[2px] rounded bg-[#24272D] border border-[#B8BFC9] font-display text-[8px] font-bold text-white shadow">
+        <div className="absolute top-[42px] -left-[12px] px-[5px] py-[2px] rounded bg-[#24272D] border border-[#B8BFC9] font-display text-[10px] font-bold text-white shadow z-20">
           L武
         </div>
       )}
       {armsRight && (
-        <div className="absolute top-[36px] -right-[10px] px-[4px] py-[2px] rounded bg-[#24272D] border border-[#B8BFC9] font-display text-[8px] font-bold text-white shadow">
+        <div className="absolute top-[42px] -right-[12px] px-[5px] py-[2px] rounded bg-[#24272D] border border-[#B8BFC9] font-display text-[10px] font-bold text-white shadow z-20">
           R武
         </div>
       )}
 
-      {/* Persona / Divine Micro Badges */}
-      {(personaActive || divineUsed) && (
-        <div className="absolute -bottom-[9px] left-[2px] flex gap-[3px]">
-          {personaActive && (
-            <span className="px-[4px] py-[1px] rounded bg-[#E6E9EF] text-[#111214] font-display text-[8px] font-extrabold">
-              P+10k
-            </span>
-          )}
-          {divineUsed && (
-            <span className="px-[4px] py-[1px] rounded bg-[#2A2D34] border border-[#8B929E] text-[#9AA1AE] font-display text-[8px] font-bold">
-              DIV
-            </span>
-          )}
-        </div>
-      )}
-
-      {/* Circle Markers */}
       {markers.length > 0 && (
-        <div className="absolute -bottom-[10px] right-0 flex gap-[3px]">
+        <div className="absolute -top-[14px] left-1/2 -translate-x-1/2 flex gap-[4px] z-25 whitespace-nowrap pointer-events-none">
           {markers.map((m) => (
             <span
               key={m}
-              className="px-[5px] py-[1px] rounded bg-[#181A1F] border border-[#D4D8DF] text-[9px] font-bold text-[#E6E9EF] shadow"
+              className="px-[8px] py-[2px] rounded-[5px] bg-[#E6E9EF] text-[#111214] border-2 border-white text-[12px] font-extrabold shadow-[0_4px_12px_rgba(0,0,0,0.9)]"
             >
               {m}
             </span>
           ))}
         </div>
       )}
-    </motion.div>
+
+      {(personaActive || divineUsed) && (
+        <div className="absolute -bottom-[11px] left-[2px] flex gap-[3px] z-20 pointer-events-none">
+          {personaActive && (
+            <span className="px-[5px] py-[1px] rounded bg-[#E6E9EF] text-[#111214] font-display text-[10px] font-extrabold shadow">
+              P+10k
+            </span>
+          )}
+          {divineUsed && (
+            <span className="px-[5px] py-[1px] rounded bg-[#2A2D34] border border-[#8B929E] text-[#D4D8DF] font-display text-[10px] font-bold shadow">
+              DIV
+            </span>
+          )}
+        </div>
+      )}
+
+      {showStatPill && (
+        <div className="absolute -bottom-[14px] left-1/2 -translate-x-1/2 z-30 px-[9px] py-[2px] rounded-[6px] bg-[#0B0D11]/95 border-2 border-white shadow-[0_6px_16px_rgba(0,0,0,0.95)] flex items-center gap-[5px] whitespace-nowrap pointer-events-none">
+          {isAttacking && (
+            <span className="px-[4px] py-[1px] rounded-[3px] bg-[#E6E9EF] text-[#111214] font-display text-[10px] font-black leading-none">
+              ATK
+            </span>
+          )}
+          <span className="font-display text-[17px] font-black text-white leading-none">
+            {displayPower}
+          </span>
+          {totalCrit !== 1 && baseCrit > 0 && (
+            <span className="font-display text-[15px] font-black text-[#F5D76E] leading-none">
+              ★{totalCrit}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
   );
 };

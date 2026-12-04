@@ -72,8 +72,6 @@ export const ZoneBay: React.FC<ZoneBayProps> = ({
   onMouseLeave,
   onClick,
 }) => {
-  const ww = width - 12;
-  const wh = height - 12;
   const hasStack = Boolean(cardVisual && cardVisual.stackDepth > 0);
   const stackLayers = hasStack ? Math.min(3, Math.max(0, cardVisual!.stackDepth - 1)) : 0;
 
@@ -85,7 +83,7 @@ export const ZoneBay: React.FC<ZoneBayProps> = ({
       onMouseLeave={onMouseLeave}
       onClick={onClick}
       style={{ left: x, top: y, width, height }}
-      className={`absolute rounded-[6px] p-[6px] transition-colors ${
+      className={`absolute rounded-[6px] p-[4px] transition-colors ${
         active ? 'vg-bevel-outer-active' : 'vg-bevel-outer'
       } ${
         draggable
@@ -96,11 +94,11 @@ export const ZoneBay: React.FC<ZoneBayProps> = ({
       }`}
     >
       <div className="relative w-full h-full rounded-[4px] vg-recessed-well overflow-hidden select-none">
-        <CornerTicks width={ww} height={wh} />
+        <CornerTicks width={width - 8} height={height - 8} />
 
         {/* Physical Card / Stack Visual inside Zone Bay */}
         {hasStack && cardVisual && (
-          <div className="absolute inset-[7px] z-0 pointer-events-none">
+          <div className="absolute inset-[3px] z-0 pointer-events-none">
             {Array.from({ length: stackLayers }).map((_, idx) => {
               const offset = (stackLayers - idx) * 2;
               return (
@@ -161,7 +159,7 @@ export const ZoneBay: React.FC<ZoneBayProps> = ({
 
         {/* Zone Label Pill (stays crisp over card art) */}
         <div
-          className={`relative z-10 px-[9px] pt-[9px] font-display text-[10px] font-bold leading-[1.2] tracking-[0.04em] whitespace-pre-line ${
+          className={`relative z-10 px-[9px] pt-[9px] font-display text-[11px] font-bold leading-[1.2] tracking-[0.04em] whitespace-pre-line ${
             hasStack
               ? 'text-[#D4D8DF] drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]'
               : 'text-[#8B929E]'
@@ -175,7 +173,7 @@ export const ZoneBay: React.FC<ZoneBayProps> = ({
           </div>
         )}
         {count !== undefined && count !== null && (
-          <div className="absolute right-[7px] bottom-[6px] z-20 px-[5px] py-[1px] rounded bg-[#0E1014]/85 border border-[#3E434D]/80 font-display text-[14px] font-extrabold leading-none text-[#E6E9EF]">
+          <div className="absolute right-[7px] bottom-[6px] z-20 px-[6px] py-[2px] rounded bg-[#0E1014]/90 border border-[#525866] font-display text-[16px] font-extrabold leading-none text-[#E6E9EF]">
             {count}
           </div>
         )}
@@ -203,20 +201,20 @@ export const DamageBay: React.FC<DamageBayProps> = ({
   flipped = false,
   onClick,
 }) => {
-  // 1 main bay (96px) + 5 stepped grooves (31px + 5px gap = 36px pitch) = 6 aligned slots
+  // 1 main bay (112px) + 5 stepped grooves (42px + 6px gap = 48px pitch) = 6 aligned slots
   const groovesList = Array.from({ length: 5 });
 
   const mainWell = (
-    <div className="relative w-full h-[96px] rounded-[4px] vg-recessed-well shrink-0 select-none">
+    <div className="relative w-full h-[112px] rounded-[4px] vg-recessed-well shrink-0 select-none">
       <div
         className={`absolute inset-x-[8px] flex items-center justify-between ${
           flipped ? 'top-[8px]' : 'bottom-[8px]'
         }`}
       >
-        <span className="font-display text-[9px] font-bold tracking-[0.04em] text-[#8B929E]">
+        <span className="font-display text-[10px] font-bold tracking-[0.04em] text-[#8B929E]">
           DAMAGE ZONE
         </span>
-        <span className="font-display text-[13px] font-extrabold text-[#D4D8DF]">
+        <span className="font-display text-[15px] font-extrabold text-[#D4D8DF]">
           {countText}
         </span>
       </div>
@@ -224,11 +222,11 @@ export const DamageBay: React.FC<DamageBayProps> = ({
   );
 
   const grooves = (
-    <div className="flex flex-col gap-[5px] w-full">
+    <div className="flex flex-col gap-[6px] w-full">
       {groovesList.map((_, idx) => (
         <div
           key={idx}
-          className="w-full h-[31px] rounded-[3px] bg-[#14161A] border border-[#3A3F4A] shadow-[inset_0_2px_4px_rgba(0,0,0,0.85)]"
+          className="w-full h-[42px] rounded-[3px] bg-[#14161A] border border-[#3A3F4A] shadow-[inset_0_2px_4px_rgba(0,0,0,0.85)]"
         />
       ))}
     </div>
@@ -238,7 +236,7 @@ export const DamageBay: React.FC<DamageBayProps> = ({
     <div
       onClick={onClick}
       style={{ left: x, top: y, width, height }}
-      className={`absolute rounded-[6px] p-[6px] vg-bevel-outer flex flex-col gap-[5px] ${
+      className={`absolute rounded-[6px] p-[5px] vg-bevel-outer flex flex-col gap-[6px] ${
         onClick ? 'cursor-pointer hover:border-[#d4d8df]' : ''
       }`}
     >
@@ -278,17 +276,17 @@ export const EnergyBay: React.FC<EnergyBayProps> = ({
   flipped = false,
   onStep,
 }) => {
-  const ww = width - 12;
-  const wh = height - 12;
+  const ww = width - 8;
+  const wh = height - 8;
 
   const orbMatrix = (
-    <div className="grid grid-cols-5 gap-x-[8px] gap-y-[6px] px-[10px]">
+    <div className="grid grid-cols-2 gap-x-[16px] gap-y-[7px]">
       {Array.from({ length: maxEnergy }).map((_, idx) => {
         const active = idx < energy;
         return (
           <div
             key={idx}
-            className="w-[13px] h-[13px] rounded-full transition-all"
+            className="w-[15px] h-[15px] rounded-full transition-all"
             style={
               active
                 ? {
@@ -309,11 +307,11 @@ export const EnergyBay: React.FC<EnergyBayProps> = ({
   );
 
   const labelRow = (
-    <div className="flex items-center justify-between px-[10px] w-full">
+    <div className="flex items-center justify-between px-[8px] w-full">
       <span className="font-display text-[10px] font-bold tracking-[0.04em] text-[#8B929E]">
         ENERGY
       </span>
-      <span className="font-display text-[13px] font-extrabold text-[#D4D8DF]">
+      <span className="font-display text-[15px] font-extrabold text-[#E6E9EF]">
         {energy}/{maxEnergy}
       </span>
     </div>
@@ -329,11 +327,11 @@ export const EnergyBay: React.FC<EnergyBayProps> = ({
       }}
       style={{ left: x, top: y, width, height }}
       title={onStep ? '左鍵 +1 / 右鍵 -1 能源' : undefined}
-      className={`absolute rounded-[6px] p-[6px] select-none ${
+      className={`absolute rounded-[6px] p-[4px] select-none ${
         flipped ? 'vg-bevel-outer' : 'vg-bevel-outer-active'
       } ${onStep ? 'cursor-pointer hover:border-[#ffffff]' : ''}`}
     >
-      <div className="relative w-full h-full rounded-[4px] vg-recessed-well flex flex-col justify-between py-[10px]">
+      <div className="relative w-full h-full rounded-[4px] vg-recessed-well overflow-hidden flex flex-col items-center justify-between py-[8px]">
         <CornerTicks width={ww} height={wh} />
         {flipped ? (
           <>

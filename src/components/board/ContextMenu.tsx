@@ -129,6 +129,30 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
               {btn(instance.rested ? '豎置 (Stand)' : '橫置 (Rest)', () =>
                 store.toggleRest(side, from.zone === 'v' ? 'v' : from.index)
               )}
+              {from.zone === 'r' && from.index >= 2 && (
+                <div className="grid grid-cols-3 gap-[4px] py-[2px]">
+                  {(['v', 0, 1] as const).map((t) => {
+                    const hasFront =
+                      t === 'v'
+                        ? Boolean(board.vCircle.mainCard)
+                        : Boolean(board.rCircles[t].mainCard);
+                    if (!hasFront) return null;
+                    const label = t === 'v' ? '⚡援V' : `⚡援R${t + 1}`;
+                    return (
+                      <button
+                        key={String(t)}
+                        onClick={() => {
+                          store.boostUnit(side, from.index, t);
+                          onClose();
+                        }}
+                        className="py-[4px] rounded bg-[#242832] border border-[#7A818E] text-[10px] font-bold text-white hover:border-white cursor-pointer"
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <div className="grid grid-cols-3 gap-[4px] py-[2px]">
                 <button
                   onClick={() =>
