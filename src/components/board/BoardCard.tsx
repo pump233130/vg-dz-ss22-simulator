@@ -22,6 +22,7 @@ interface BoardCardProps {
   onClick?: (e: React.MouseEvent) => void;
   onContextMenu?: (e: React.MouseEvent) => void;
   onHover?: (cardId: string) => void;
+  onHoverZoom?: (card: CardDefinition | null, rect?: DOMRect) => void;
   onClickStack?: (e: React.MouseEvent) => void;
 }
 
@@ -45,6 +46,7 @@ export const BoardCard: React.FC<BoardCardProps> = ({
   onClick,
   onContextMenu,
   onHover,
+  onHoverZoom,
   onClickStack,
 }) => {
   const basePower = def?.power ?? 0;
@@ -54,6 +56,7 @@ export const BoardCard: React.FC<BoardCardProps> = ({
   const isBuffed = instance.powerMod !== 0;
 
   const handleDragStart = (e: React.DragEvent) => {
+    onHoverZoom?.(null);
     e.dataTransfer.setData(
       DRAG_DATA_MIME,
       JSON.stringify({ instanceId: instance.instanceId, from: zoneRef })
@@ -75,7 +78,13 @@ export const BoardCard: React.FC<BoardCardProps> = ({
       transition={{ type: 'spring', stiffness: 360, damping: 26 }}
       style={{ width, height }}
       className={`relative shrink-0 select-none ${className}`}
-      onMouseEnter={() => onHover?.(instance.cardId)}
+      onMouseEnter={(e) => {
+        onHover?.(instance.cardId);
+        if (!instance.faceDown && !instance.locked && def) {
+          onHoverZoom?.(def, e.currentTarget.getBoundingClientRect());
+        }
+      }}
+      onMouseLeave={() => onHoverZoom?.(null)}
       onClick={onClick}
       onContextMenu={onContextMenu}
     >
@@ -129,19 +138,32 @@ export const BoardCard: React.FC<BoardCardProps> = ({
               )}
             </div>
           </div>
+        ) : def?.imageUrl ? (
+          <>
+            <img
+              src={def.imageUrl}
+              alt={def.name}
+              className="w-full h-full object-cover pointer-events-none"
+            />
+            {(isBuffed || (totalCrit !== 1 && baseCrit > 0)) && (
+              <div className="absolute inset-x-0 bottom-0 h-[22px] bg-[#0D0F13]/85 px-[6px] flex items-center justify-between border-t border-[#3E434D]/60">
+                {isBuffed ? (
+                  <span className="font-display text-[11px] font-extrabold text-white">
+                    {totalPower}
+                  </span>
+                ) : (
+                  <span />
+                )}
+                {totalCrit !== 1 && baseCrit > 0 && (
+                  <span className="font-display text-[10px] font-bold text-white">
+                    ★{totalCrit}
+                  </span>
+                )}
+              </div>
+            )}
+          </>
         ) : (
           <>
-            {def?.imageUrl && (
-              <>
-                <img
-                  src={def.imageUrl}
-                  alt={def.name}
-                  className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-                />
-                <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/75 pointer-events-none" />
-              </>
-            )}
-
             {/* Top row: Grade + Category/Token tag */}
             <div className="relative flex items-center justify-between px-[7px] pt-[5px]">
               <span className="font-display text-[11px] font-extrabold text-[#E6E9EF] drop-shadow">

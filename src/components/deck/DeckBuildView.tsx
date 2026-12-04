@@ -14,7 +14,13 @@ import {
   FilePlus2,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
-import { NATION_LABELS_EN, NATION_LABELS_ZH, Nation } from '../../types/vg';
+import {
+  CardDefinition,
+  NATION_LABELS_EN,
+  NATION_LABELS_ZH,
+  Nation,
+} from '../../types/vg';
+import { CardHoverZoom, HoverZoomTarget } from '../ui/CardHoverZoom';
 import { CustomCardModal } from './CustomCardModal';
 import { DeckImportModal } from './DeckImportModal';
 
@@ -75,6 +81,11 @@ export const DeckBuildView: React.FC = () => {
   const [importTab, setImportTab] = useState<'decklog' | 'json' | 'export' | null>(
     null
   );
+  const [hoverZoom, setHoverZoom] = useState<HoverZoomTarget | null>(null);
+
+  const handleHoverZoom = (card: CardDefinition | null, rect?: DOMRect) => {
+    setHoverZoom(card && rect ? { card, rect } : null);
+  };
 
   const selectedCard = cards[selectedCardId] ?? cards[deck.rideDeck[3]] ?? Object.values(cards)[0];
 
@@ -321,40 +332,46 @@ export const DeckBuildView: React.FC = () => {
                     'linear-gradient(150deg, #2B2F37 0%, #1B1D22 58%, #111215 100%)',
                 }}
               >
-                {selectedCard?.imageUrl && (
+                {selectedCard?.imageUrl ? (
+                  <img
+                    src={selectedCard.imageUrl}
+                    alt={selectedCard.name}
+                    onMouseEnter={(e) =>
+                      handleHoverZoom(
+                        selectedCard,
+                        e.currentTarget.getBoundingClientRect()
+                      )
+                    }
+                    onMouseLeave={() => handleHoverZoom(null)}
+                    className="absolute inset-0 w-full h-full object-contain bg-[#111215]"
+                  />
+                ) : (
                   <>
-                    <img
-                      src={selectedCard.imageUrl}
-                      alt={selectedCard.name}
-                      className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/75 pointer-events-none" />
+                    <div className="relative flex items-start justify-between">
+                      <span className="font-display text-[26px] font-extrabold text-[#E6E9EF] drop-shadow">
+                        G{selectedCard?.grade ?? 0}
+                      </span>
+                      <span className="px-[8px] py-[3px] rounded-[4px] bg-[#121417]/85 border border-[#525866] font-display text-[10px] font-bold text-[#9AA1AE]">
+                        {selectedCard?.category.toUpperCase()}
+                      </span>
+                    </div>
+
+                    <div className="relative rounded-[6px] bg-[#0E1013]/92 border border-[#525866] p-[12px] flex flex-col gap-[8px]">
+                      <p className="text-[11px] leading-[1.45] text-[#B8BFC9] whitespace-pre-line max-h-[82px] overflow-y-auto vg-scrollbar">
+                        {selectedCard?.skillText}
+                      </p>
+                      <div className="text-[13px] font-bold text-white truncate">
+                        {selectedCard?.name}
+                      </div>
+                      <div className="font-display text-[13px] font-extrabold text-[#D4D8DF] flex items-center justify-between">
+                        <span>PWR {selectedCard?.power ?? 0}</span>
+                        <span>
+                          {selectedCard ? NATION_LABELS_EN[selectedCard.nation] : ''}
+                        </span>
+                      </div>
+                    </div>
                   </>
                 )}
-
-                <div className="relative flex items-start justify-between">
-                  <span className="font-display text-[26px] font-extrabold text-[#E6E9EF] drop-shadow">
-                    G{selectedCard?.grade ?? 0}
-                  </span>
-                  <span className="px-[8px] py-[3px] rounded-[4px] bg-[#121417]/85 border border-[#525866] font-display text-[10px] font-bold text-[#9AA1AE]">
-                    {selectedCard?.category.toUpperCase()}
-                  </span>
-                </div>
-
-                <div className="relative rounded-[6px] bg-[#0E1013]/92 border border-[#525866] p-[12px] flex flex-col gap-[8px]">
-                  <p className="text-[11px] leading-[1.45] text-[#B8BFC9] whitespace-pre-line max-h-[82px] overflow-y-auto vg-scrollbar">
-                    {selectedCard?.skillText}
-                  </p>
-                  <div className="text-[13px] font-bold text-white truncate">
-                    {selectedCard?.name}
-                  </div>
-                  <div className="font-display text-[13px] font-extrabold text-[#D4D8DF] flex items-center justify-between">
-                    <span>PWR {selectedCard?.power ?? 0}</span>
-                    <span>
-                      {selectedCard ? NATION_LABELS_EN[selectedCard.nation] : ''}
-                    </span>
-                  </div>
-                </div>
               </div>
             </div>
           </div>
@@ -473,6 +490,12 @@ export const DeckBuildView: React.FC = () => {
                   <button
                     key={`${cardId}-${idx}`}
                     onClick={() => setSelectedCardId(cardId)}
+                    onMouseEnter={(e) => {
+                      if (c) {
+                        handleHoverZoom(c, e.currentTarget.getBoundingClientRect());
+                      }
+                    }}
+                    onMouseLeave={() => handleHoverZoom(null)}
                     style={{
                       background:
                         'linear-gradient(155deg, #2B2F37 0%, #15171B 100%)',
@@ -483,25 +506,30 @@ export const DeckBuildView: React.FC = () => {
                         : 'border border-[#6E7480] hover:border-[#B8BFC9]'
                     }`}
                   >
-                    {c?.imageUrl && (
+                    {c?.imageUrl ? (
                       <>
                         <img
                           src={c.imageUrl}
                           alt={c.name}
                           className="absolute inset-0 w-full h-full object-cover pointer-events-none"
                         />
-                        <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/75 pointer-events-none" />
+                        <div className="relative mt-auto self-end px-[6px] py-[1px] rounded bg-[#0E1013]/85 border border-[#525866] font-display text-[14px] font-extrabold text-white">
+                          ×1
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="relative font-display text-[11px] font-bold text-[#B8BFC9]">
+                          G{c?.grade ?? idx}
+                        </div>
+                        <div className="relative text-[11px] font-medium text-[#D4D8DF] line-clamp-2 leading-[1.3]">
+                          {c?.name}
+                        </div>
+                        <div className="relative font-display text-[17px] font-extrabold text-white text-right">
+                          ×1
+                        </div>
                       </>
                     )}
-                    <div className="relative font-display text-[11px] font-bold text-[#B8BFC9]">
-                      G{c?.grade ?? idx}
-                    </div>
-                    <div className="relative text-[11px] font-medium text-[#D4D8DF] line-clamp-2 leading-[1.3]">
-                      {c?.name}
-                    </div>
-                    <div className="relative font-display text-[17px] font-extrabold text-white text-right">
-                      ×1
-                    </div>
                   </button>
                 );
               })}
@@ -533,6 +561,12 @@ export const DeckBuildView: React.FC = () => {
                     <div
                       key={entry.cardId}
                       onClick={() => setSelectedCardId(entry.cardId)}
+                      onMouseEnter={(e) => {
+                        if (c) {
+                          handleHoverZoom(c, e.currentTarget.getBoundingClientRect());
+                        }
+                      }}
+                      onMouseLeave={() => handleHoverZoom(null)}
                       style={{
                         background:
                           'linear-gradient(155deg, #2B2F37 0%, #15171B 100%)',
@@ -543,7 +577,7 @@ export const DeckBuildView: React.FC = () => {
                           : 'border border-[#6E7480] hover:border-[#B8BFC9]'
                       }`}
                     >
-                      {c?.imageUrl && (
+                      {c?.imageUrl ? (
                         <>
                           <img
                             src={c.imageUrl}
@@ -551,43 +585,69 @@ export const DeckBuildView: React.FC = () => {
                             loading="lazy"
                             className="absolute inset-0 w-full h-full object-cover pointer-events-none"
                           />
-                          <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/75 pointer-events-none" />
+                          <div className="relative flex justify-end">
+                            <div className="opacity-0 group-hover:opacity-100 flex gap-[3px] transition-opacity">
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  adjustDeckCardCount(deck.id, entry.cardId, -1);
+                                }}
+                                className="w-[18px] h-[18px] rounded bg-[#111214]/90 border border-[#7A818E] flex items-center justify-center text-white hover:border-white cursor-pointer"
+                              >
+                                <Minus className="w-[10px] h-[10px]" />
+                              </button>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  adjustDeckCardCount(deck.id, entry.cardId, 1);
+                                }}
+                                className="w-[18px] h-[18px] rounded bg-[#111214]/90 border border-[#7A818E] flex items-center justify-center text-white hover:border-white cursor-pointer"
+                              >
+                                <Plus className="w-[10px] h-[10px]" />
+                              </button>
+                            </div>
+                          </div>
+                          <div className="relative self-end px-[6px] py-[1px] rounded bg-[#0E1013]/85 border border-[#525866] font-display text-[15px] font-extrabold text-white">
+                            ×{entry.count}
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="relative flex items-center justify-between">
+                            <span className="font-display text-[11px] font-bold text-[#B8BFC9]">
+                              G{c?.grade ?? 0}
+                            </span>
+                            <div className="opacity-0 group-hover:opacity-100 flex gap-[3px] transition-opacity">
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  adjustDeckCardCount(deck.id, entry.cardId, -1);
+                                }}
+                                className="w-[18px] h-[18px] rounded bg-[#111214] border border-[#7A818E] flex items-center justify-center text-white hover:border-white cursor-pointer"
+                              >
+                                <Minus className="w-[10px] h-[10px]" />
+                              </button>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  adjustDeckCardCount(deck.id, entry.cardId, 1);
+                                }}
+                                className="w-[18px] h-[18px] rounded bg-[#111214] border border-[#7A818E] flex items-center justify-center text-white hover:border-white cursor-pointer"
+                              >
+                                <Plus className="w-[10px] h-[10px]" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="relative text-[11px] text-[#D4D8DF] line-clamp-2 leading-[1.25]">
+                            {c?.name}
+                          </div>
+
+                          <div className="relative font-display text-[18px] font-extrabold text-white text-right">
+                            ×{entry.count}
+                          </div>
                         </>
                       )}
-
-                      <div className="relative flex items-center justify-between">
-                        <span className="font-display text-[11px] font-bold text-[#B8BFC9]">
-                          G{c?.grade ?? 0}
-                        </span>
-                        <div className="opacity-0 group-hover:opacity-100 flex gap-[3px] transition-opacity">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              adjustDeckCardCount(deck.id, entry.cardId, -1);
-                            }}
-                            className="w-[18px] h-[18px] rounded bg-[#111214] border border-[#7A818E] flex items-center justify-center text-white hover:border-white cursor-pointer"
-                          >
-                            <Minus className="w-[10px] h-[10px]" />
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              adjustDeckCardCount(deck.id, entry.cardId, 1);
-                            }}
-                            className="w-[18px] h-[18px] rounded bg-[#111214] border border-[#7A818E] flex items-center justify-center text-white hover:border-white cursor-pointer"
-                          >
-                            <Plus className="w-[10px] h-[10px]" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="relative text-[11px] text-[#D4D8DF] line-clamp-2 leading-[1.25]">
-                        {c?.name}
-                      </div>
-
-                      <div className="relative font-display text-[18px] font-extrabold text-white text-right">
-                        ×{entry.count}
-                      </div>
                     </div>
                   );
                 })}
@@ -659,6 +719,13 @@ export const DeckBuildView: React.FC = () => {
                         onDoubleClick={() =>
                           adjustDeckCardCount(deck.id, c.id, 1)
                         }
+                        onMouseEnter={(e) =>
+                          handleHoverZoom(
+                            c,
+                            e.currentTarget.getBoundingClientRect()
+                          )
+                        }
+                        onMouseLeave={() => handleHoverZoom(null)}
                         style={{
                           background:
                             'linear-gradient(155deg, #2B2F37 0%, #15171B 100%)',
@@ -669,7 +736,7 @@ export const DeckBuildView: React.FC = () => {
                             : 'border border-[#6E7480] hover:border-[#B8BFC9]'
                         }`}
                       >
-                        {c.imageUrl && (
+                        {c.imageUrl ? (
                           <>
                             <img
                               src={c.imageUrl}
@@ -677,30 +744,47 @@ export const DeckBuildView: React.FC = () => {
                               loading="lazy"
                               className="absolute inset-0 w-full h-full object-cover pointer-events-none"
                             />
-                            <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/75 pointer-events-none" />
+                            <div className="relative flex justify-end">
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  adjustDeckCardCount(deck.id, c.id, 1);
+                                }}
+                                className="w-[20px] h-[20px] rounded bg-[#111214]/90 border border-[#6E7480] flex items-center justify-center text-white hover:border-white cursor-pointer"
+                                title="加入 1 張"
+                              >
+                                <Plus className="w-[11px] h-[11px]" />
+                              </button>
+                            </div>
+                            <div className="relative self-end px-[6px] py-[1px] rounded bg-[#0E1013]/85 border border-[#525866] font-display text-[14px] font-extrabold text-white">
+                              ×{inDeckCount}
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="relative flex items-center justify-between">
+                              <span className="font-display text-[11px] font-bold text-[#B8BFC9]">
+                                G{c.grade}
+                              </span>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  adjustDeckCardCount(deck.id, c.id, 1);
+                                }}
+                                className="w-[20px] h-[20px] rounded bg-[#111214]/90 border border-[#6E7480] flex items-center justify-center text-white hover:border-white cursor-pointer"
+                                title="加入 1 張"
+                              >
+                                <Plus className="w-[11px] h-[11px]" />
+                              </button>
+                            </div>
+                            <div className="relative text-[11px] text-[#D4D8DF] line-clamp-2 leading-[1.25]">
+                              {c.name}
+                            </div>
+                            <div className="relative font-display text-[16px] font-extrabold text-white text-right">
+                              ×{inDeckCount}
+                            </div>
                           </>
                         )}
-                        <div className="relative flex items-center justify-between">
-                          <span className="font-display text-[11px] font-bold text-[#B8BFC9]">
-                            G{c.grade}
-                          </span>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              adjustDeckCardCount(deck.id, c.id, 1);
-                            }}
-                            className="w-[20px] h-[20px] rounded bg-[#111214]/90 border border-[#6E7480] flex items-center justify-center text-white hover:border-white cursor-pointer"
-                            title="加入 1 張"
-                          >
-                            <Plus className="w-[11px] h-[11px]" />
-                          </button>
-                        </div>
-                        <div className="relative text-[11px] text-[#D4D8DF] line-clamp-2 leading-[1.25]">
-                          {c.name}
-                        </div>
-                        <div className="relative font-display text-[16px] font-extrabold text-white text-right">
-                          ×{inDeckCount}
-                        </div>
                       </div>
 
                       <div className="flex items-center gap-[8px]">
@@ -746,6 +830,7 @@ export const DeckBuildView: React.FC = () => {
         onClose={() => setImportTab(null)}
         onImported={() => flashNotice('已成功匯入並儲存牌組')}
       />
+      <CardHoverZoom target={hoverZoom} />
     </div>
   );
 };

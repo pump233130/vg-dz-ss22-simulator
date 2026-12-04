@@ -13,7 +13,8 @@ import {
 import { useAppStore } from '../../store/useAppStore';
 import { useBattleStore } from '../../store/useBattleStore';
 import { PRESET_DECKS } from '../../data/dzss22';
-import { NATION_LABELS_ZH, Nation } from '../../types/vg';
+import { NATION_LABELS_ZH, Nation, CardDefinition } from '../../types/vg';
+import { CardHoverZoom, HoverZoomTarget } from '../ui/CardHoverZoom';
 import { DeckImportModal } from '../deck/DeckImportModal';
 import {
   RoomDocument,
@@ -66,6 +67,11 @@ export const RoomLobbyView: React.FC = () => {
   const [activeRoom, setActiveRoom] = useState<RoomDocument | null>(null);
   const [myRole, setMyRole] = useState<RoomRole | null>(null);
   const enteredMatchRef = useRef(false);
+  const [hoverZoom, setHoverZoom] = useState<HoverZoomTarget | null>(null);
+
+  const handleHoverZoom = (card: CardDefinition | null, rect?: DOMRect) => {
+    setHoverZoom(card && rect ? { card, rect } : null);
+  };
 
   const roomTransport = getRoomTransportMode();
 
@@ -100,8 +106,15 @@ export const RoomLobbyView: React.FC = () => {
       setActiveRoom(doc);
       if (doc.status === 'playing' && !enteredMatchRef.current) {
         enteredMatchRef.current = true;
-        enterMultiplayerMatch(doc.code, myRole, doc, cards);
-        setView('board');
+        try {
+          enterMultiplayerMatch(doc.code, myRole, doc, cards);
+          setView('board');
+        } catch (err) {
+          enteredMatchRef.current = false;
+          setLobbyNotice(
+            err instanceof Error ? `進入盤面失敗：${err.message}` : '進入盤面失敗'
+          );
+        }
       }
     });
 
@@ -655,28 +668,37 @@ export const RoomLobbyView: React.FC = () => {
                           return (
                             <div
                               key={`${cid}-${rIdx}`}
+                              onMouseEnter={(e) => {
+                                if (rc) {
+                                  handleHoverZoom(
+                                    rc,
+                                    e.currentTarget.getBoundingClientRect()
+                                  );
+                                }
+                              }}
+                              onMouseLeave={() => handleHoverZoom(null)}
                               className={`relative h-[104px] rounded-[4px] overflow-hidden bg-[#121418] p-[6px] flex flex-col justify-between ${
                                 rIdx === 3 && isSelected
                                   ? 'border border-[#D4D8DF]'
                                   : 'border border-[#4A505C]'
                               }`}
                             >
-                              {rc?.imageUrl && (
+                              {rc?.imageUrl ? (
+                                <img
+                                  src={rc.imageUrl}
+                                  alt={rc.name}
+                                  className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                                />
+                              ) : (
                                 <>
-                                  <img
-                                    src={rc.imageUrl}
-                                    alt={rc.name}
-                                    className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-                                  />
-                                  <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/20 to-black/85 pointer-events-none" />
+                                  <span className="relative font-display text-[11px] font-bold text-[#9AA1AE]">
+                                    G{rc?.grade ?? rIdx}
+                                  </span>
+                                  <span className="relative text-[10px] text-[#D4D8DF] line-clamp-2 leading-[1.2]">
+                                    {rc?.name}
+                                  </span>
                                 </>
                               )}
-                              <span className="relative font-display text-[11px] font-bold text-[#9AA1AE]">
-                                G{rc?.grade ?? rIdx}
-                              </span>
-                              <span className="relative text-[10px] text-[#D4D8DF] line-clamp-2 leading-[1.2]">
-                                {rc?.name}
-                              </span>
                             </div>
                           );
                         })}
@@ -753,6 +775,7 @@ export const RoomLobbyView: React.FC = () => {
           openDeckEditor(id);
         }}
       />
+      <CardHoverZoom target={hoverZoom} />
     </div>
   );
 };

@@ -3,6 +3,7 @@ import { X, Shuffle, Eye, Layers, Sparkles, GripVertical } from 'lucide-react';
 import { CardInstance } from '../../types/vg';
 import { Side, useBattleStore, ZoneRef } from '../../store/useBattleStore';
 import { DRAG_DATA_MIME } from './BoardCard';
+import { CardHoverZoom, HoverZoomTarget } from '../ui/CardHoverZoom';
 
 export type ModalKind =
   | { kind: 'deck'; side: Side }
@@ -21,6 +22,7 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
   const [mulliganSelected, setMulliganSelected] = useState<string[]>([]);
   const [mulliganMode, setMulliganMode] = useState(false);
   const [targetRIdx, setTargetRIdx] = useState<0 | 1 | 2 | 3 | 4>(0);
+  const [hoverZoom, setHoverZoom] = useState<HoverZoomTarget | null>(null);
 
   if (!modal) return null;
 
@@ -55,10 +57,26 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
         className="p-[10px] rounded-[6px] bg-[#181A1F] border border-[#454B57] hover:border-[#8B929E] flex items-center justify-between gap-[12px] cursor-grab active:cursor-grabbing"
       >
         <div
-          onMouseEnter={() => store.setInspectCard(card.cardId)}
+          onMouseEnter={(e) => {
+            store.setInspectCard(card.cardId);
+            if (!card.faceDown && def) {
+              setHoverZoom({
+                card: def,
+                rect: e.currentTarget.getBoundingClientRect(),
+              });
+            }
+          }}
+          onMouseLeave={() => setHoverZoom(null)}
           className="flex items-center gap-[10px] min-w-0 flex-1"
         >
           <GripVertical className="w-[14px] h-[14px] text-[#6E7480] shrink-0" />
+          {!card.faceDown && def?.imageUrl && (
+            <img
+              src={def.imageUrl}
+              alt={def.name}
+              className="w-[30px] h-[42px] rounded-[3px] object-cover border border-[#525866] shrink-0"
+            />
+          )}
           <span className="px-[7px] py-[3px] rounded bg-[#121417] border border-[#6E7480] font-display text-[11px] font-bold text-[#E6E9EF] shrink-0">
             G{def?.grade ?? 0}
           </span>
@@ -593,6 +611,7 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
           </div>
         </div>
       </div>
+      <CardHoverZoom target={hoverZoom} />
     </div>
   );
 };

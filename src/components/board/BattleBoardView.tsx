@@ -22,10 +22,11 @@ import {
   rollRoomDice,
   subscribeRoom,
 } from '../../services/roomSync';
-import { CardInstance, Phase } from '../../types/vg';
+import { CardDefinition, CardInstance, Phase } from '../../types/vg';
 import { PRESET_DECKS } from '../../data/dzss22';
 import { CircleG, CircleR, CircleV } from '../svg/CircleEmblems';
 import { DamageBay, EnergyBay, ZoneBay } from '../ui/ZoneBay';
+import { CardHoverZoom, HoverZoomTarget } from '../ui/CardHoverZoom';
 import { BoardCard, DRAG_DATA_MIME } from './BoardCard';
 import { ContextMenu, ContextMenuTarget } from './ContextMenu';
 import { ModalKind, ZoneModal } from './ZoneModal';
@@ -83,6 +84,11 @@ export const BattleBoardView: React.FC = () => {
     boosterRef?: ZoneRef;
   } | null>(null);
   const [hoveredDmgId, setHoveredDmgId] = useState<string | null>(null);
+  const [hoverZoom, setHoverZoom] = useState<HoverZoomTarget | null>(null);
+
+  const handleHoverZoom = (card: CardDefinition | null, rect?: DOMRect) => {
+    setHoverZoom(card && rect ? { card, rect } : null);
+  };
 
   const playerDeck = useMemo(
     () => decks.find((d) => d.id === selectedDeckId) ?? decks[0] ?? PRESET_DECKS[0],
@@ -409,6 +415,7 @@ export const BattleBoardView: React.FC = () => {
               isAttackSource={Boolean(isAttackSource)}
               isAttackTarget={canTarget}
               onHover={(cid) => battle.setInspectCard(cid)}
+              onHoverZoom={handleHoverZoom}
               onClickStack={() => setModal({ kind: 'pile', ref: zoneRef })}
               onClick={(e) => {
                 if (attackSource && attackSource.from.side !== side) return;
@@ -523,6 +530,7 @@ export const BattleBoardView: React.FC = () => {
               draggable
               onDragStart={(e) => {
                 e.stopPropagation();
+                handleHoverZoom(null);
                 e.dataTransfer.setData(
                   DRAG_DATA_MIME,
                   JSON.stringify({
@@ -539,13 +547,19 @@ export const BattleBoardView: React.FC = () => {
               onContextMenu={(e) =>
                 openContextForCard(e, c, { side, zone: 'damage' })
               }
-              onMouseEnter={() => {
+              onMouseEnter={(e) => {
                 setHoveredDmgId(c.instanceId);
                 if (!c.faceDown || !isHiddenOpp) {
                   battle.setInspectCard(c.cardId);
                 }
+                if (!c.faceDown && def) {
+                  handleHoverZoom(def, e.currentTarget.getBoundingClientRect());
+                }
               }}
-              onMouseLeave={() => setHoveredDmgId(null)}
+              onMouseLeave={() => {
+                setHoveredDmgId(null);
+                handleHoverZoom(null);
+              }}
               style={{
                 left: box.x + 6,
                 top: cardTop,
@@ -574,18 +588,14 @@ export const BattleBoardView: React.FC = () => {
                     CB
                   </span>
                 </div>
+              ) : def?.imageUrl ? (
+                <img
+                  src={def.imageUrl}
+                  alt={def.name}
+                  className="w-full h-full object-cover pointer-events-none"
+                />
               ) : (
                 <div className="relative w-full h-full p-[7px] flex flex-col justify-between">
-                  {def?.imageUrl && (
-                    <>
-                      <img
-                        src={def.imageUrl}
-                        alt={def.name}
-                        className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/60 pointer-events-none" />
-                    </>
-                  )}
                   <div className="relative flex items-center justify-between">
                     <span className="font-display text-[10px] font-extrabold text-[#E6E9EF]">
                       G{def?.grade ?? 0}
@@ -638,49 +648,102 @@ export const BattleBoardView: React.FC = () => {
         {topCard && (
           <div
             style={{ left: box.x + 8, top: box.y + 8, width: box.w - 16, height: box.h - 16 }}
-            onMouseEnter={() => battle.setInspectCard(topCard.cardId)}
-            className="absolute rounded-[4px] bg-[#22252D] border border-[#E6E9EF] p-[7px] flex flex-col justify-between shadow-lg"
+            onMouseEnter={(e) => {
+              battle.setInspectCard(topCard.cardId);
+              if (def) {
+                handleHoverZoom(def, e.currentTarget.getBoundingClientRect());
+              }
+            }}
+            onMouseLeave={() => handleHoverZoom(null)}
+            className="absolute rounded-[4px] bg-[#22252D] border border-[#E6E9EF] overflow-hidden p-[6px] flex flex-col justify-between shadow-lg"
           >
-            <div className="flex items-center justify-between">
-              <span className="font-display text-[10px] font-extrabold text-white">
-                G{def?.grade ?? 0}
-              </span>
-              <span className="font-display text-[9px] font-bold text-[#D4D8DF] uppercase">
-                {def?.triggerType !== 'none' ? def?.triggerType : 'NORMAL'}
-              </span>
-            </div>
-            <div className="text-[10px] font-bold text-white truncate">
-              {def?.name}
-            </div>
-            <div className="flex gap-[4px]">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  battle.resolveTrigger(side, 'hand');
-                }}
-                className="flex-1 py-[2px] rounded bg-[#D4D8DF] text-[#111214] text-[9px] font-bold cursor-pointer"
-              >
-                入手牌
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  battle.resolveTrigger(side, 'damage');
-                }}
-                className="flex-1 py-[2px] rounded bg-[#181A1F] border border-[#7A818E] text-[#E6E9EF] text-[9px] font-bold cursor-pointer"
-              >
-                入傷害
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  battle.resolveTrigger(side, 'drop');
-                }}
-                className="px-[5px] py-[2px] rounded bg-[#181A1F] border border-[#454B57] text-[#9AA1AE] text-[9px] cursor-pointer"
-              >
-                棄
-              </button>
-            </div>
+            {def?.imageUrl ? (
+              <>
+                <img
+                  src={def.imageUrl}
+                  alt={def.name}
+                  className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                />
+                <div className="relative mt-auto flex gap-[4px]">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleHoverZoom(null);
+                      battle.resolveTrigger(side, 'hand');
+                    }}
+                    className="flex-1 py-[2px] rounded bg-[#D4D8DF]/95 text-[#111214] text-[9px] font-bold cursor-pointer shadow"
+                  >
+                    入手牌
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleHoverZoom(null);
+                      battle.resolveTrigger(side, 'damage');
+                    }}
+                    className="flex-1 py-[2px] rounded bg-[#181A1F]/90 border border-[#7A818E] text-[#E6E9EF] text-[9px] font-bold cursor-pointer shadow"
+                  >
+                    入傷害
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleHoverZoom(null);
+                      battle.resolveTrigger(side, 'drop');
+                    }}
+                    className="px-[5px] py-[2px] rounded bg-[#181A1F]/90 border border-[#454B57] text-[#9AA1AE] text-[9px] cursor-pointer shadow"
+                  >
+                    棄
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center justify-between">
+                  <span className="font-display text-[10px] font-extrabold text-white">
+                    G{def?.grade ?? 0}
+                  </span>
+                  <span className="font-display text-[9px] font-bold text-[#D4D8DF] uppercase">
+                    {def?.triggerType !== 'none' ? def?.triggerType : 'NORMAL'}
+                  </span>
+                </div>
+                <div className="text-[10px] font-bold text-white truncate">
+                  {def?.name}
+                </div>
+                <div className="flex gap-[4px]">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleHoverZoom(null);
+                      battle.resolveTrigger(side, 'hand');
+                    }}
+                    className="flex-1 py-[2px] rounded bg-[#D4D8DF] text-[#111214] text-[9px] font-bold cursor-pointer"
+                  >
+                    入手牌
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleHoverZoom(null);
+                      battle.resolveTrigger(side, 'damage');
+                    }}
+                    className="flex-1 py-[2px] rounded bg-[#181A1F] border border-[#7A818E] text-[#E6E9EF] text-[9px] font-bold cursor-pointer"
+                  >
+                    入傷害
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleHoverZoom(null);
+                      battle.resolveTrigger(side, 'drop');
+                    }}
+                    className="px-[5px] py-[2px] rounded bg-[#181A1F] border border-[#454B57] text-[#9AA1AE] text-[9px] cursor-pointer"
+                  >
+                    棄
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -767,6 +830,7 @@ export const BattleBoardView: React.FC = () => {
               height={96}
               stackCount={Math.max(0, battle.guardianZone.length - 1)}
               onHover={(cid) => battle.setInspectCard(cid)}
+              onHoverZoom={handleHoverZoom}
               onContextMenu={(e) =>
                 openContextForCard(
                   e,
@@ -1156,15 +1220,14 @@ export const BattleBoardView: React.FC = () => {
                 <div className="w-full h-full rounded-[3px] border border-[#454B57] flex items-center justify-center font-display text-[9px] font-bold text-[#6E7480]">
                   VANGUARD
                 </div>
+              ) : def?.imageUrl ? (
+                <img
+                  src={def.imageUrl}
+                  alt={def.name}
+                  className="absolute inset-0 w-full h-full object-cover"
+                />
               ) : (
                 <>
-                  {def?.imageUrl && (
-                    <img
-                      src={def.imageUrl}
-                      alt={def.name}
-                      className="absolute inset-0 w-full h-full object-cover opacity-80"
-                    />
-                  )}
                   <span className="relative font-display text-[11px] font-extrabold text-white">
                     G{def?.grade ?? 0}
                   </span>
@@ -1433,6 +1496,7 @@ export const BattleBoardView: React.FC = () => {
                 width={CARD_W}
                 height={CARD_H}
                 onHover={(cid) => battle.setInspectCard(cid)}
+                onHoverZoom={handleHoverZoom}
                 onClick={(e) =>
                   openContextForCard(e, c, { side: 'player', zone: 'hand' })
                 }
@@ -1512,6 +1576,7 @@ export const BattleBoardView: React.FC = () => {
 
       {/* Zone Modal */}
       <ZoneModal modal={modal} onClose={() => setModal(null)} />
+      <CardHoverZoom target={hoverZoom} />
     </div>
   );
 };

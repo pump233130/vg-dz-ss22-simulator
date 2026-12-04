@@ -58,6 +58,108 @@ const LS_ROOM_PREFIX = 'vg_room_';
 const flipSide = (s: 'player' | 'opponent'): 'player' | 'opponent' =>
   s === 'player' ? 'opponent' : 'player';
 
+/** Recursively removes keys whose value is undefined so Firebase RTDB never rejects writes. */
+function stripUndefined<T>(value: T): T {
+  if (value === null || value === undefined || typeof value !== 'object') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefined(item)) as unknown as T;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (v !== undefined) {
+      out[k] = stripUndefined(v);
+    }
+  }
+  return out as T;
+}
+
+/** Hydrates arrays or Firebase RTDB sparse index-keyed objects back into clean arrays. */
+function toArray<T>(val: unknown): T[] {
+  if (!val) return [];
+  if (Array.isArray(val)) {
+    return val.filter((x) => x !== undefined && x !== null) as T[];
+  }
+  if (typeof val === 'object') {
+    return Object.keys(val as Record<string, unknown>)
+      .sort((a, b) => Number(a) - Number(b))
+      .map((k) => (val as Record<string, unknown>)[k])
+      .filter((x) => x !== undefined && x !== null) as T[];
+  }
+  return [];
+}
+
+const normalizeSlot = (
+  raw?: Partial<CircleSlotState> | null
+): CircleSlotState => ({
+  mainCard: raw?.mainCard ?? null,
+  stackUnder: toArray<CardInstance>(raw?.stackUnder),
+  armsLeft: raw?.armsLeft ?? null,
+  armsRight: raw?.armsRight ?? null,
+  markers: toArray<string>(raw?.markers),
+});
+
+const normalizeBoard = (
+  raw?: Partial<PlayerBoardState> | null
+): PlayerBoardState => {
+  const rawR = raw?.rCircles as
+    | Record<number, Partial<CircleSlotState> | undefined>
+    | undefined;
+  const rawGauges = (raw?.orderGauges ?? {}) as Record<string, unknown>;
+  const nextGauges: Record<string, CardInstance[]> = {};
+  for (const [k, arr] of Object.entries(rawGauges)) {
+    nextGauges[k] = toArray<CardInstance>(arr);
+  }
+  return {
+    vCircle: normalizeSlot(raw?.vCircle),
+    rCircles: [
+      normalizeSlot(rawR?.[0]),
+      normalizeSlot(rawR?.[1]),
+      normalizeSlot(rawR?.[2]),
+      normalizeSlot(rawR?.[3]),
+      normalizeSlot(rawR?.[4]),
+    ],
+    orderZone: toArray<CardInstance>(raw?.orderZone),
+    orderGauges: nextGauges,
+    bindZone: toArray<CardInstance>(raw?.bindZone),
+    damageZone: toArray<CardInstance>(raw?.damageZone),
+    deck: toArray<CardInstance>(raw?.deck),
+    rideDeck: toArray<CardInstance>(raw?.rideDeck),
+    dropZone: toArray<CardInstance>(raw?.dropZone),
+    triggerZone: toArray<CardInstance>(raw?.triggerZone),
+    hand: toArray<CardInstance>(raw?.hand),
+    energy: Number(raw?.energy ?? 0),
+    personaRide: Boolean(raw?.personaRide),
+    divineSkillUsed: Boolean(raw?.divineSkillUsed),
+  };
+};
+
+export function normalizeRoomMatchState(
+  raw: Partial<RoomMatchState>
+): RoomMatchState {
+  return {
+    turn: Number(raw.turn ?? 1),
+    phase: raw.phase ?? 'MAIN',
+    activeRole: raw.activeRole ?? 'host',
+    host: normalizeBoard(raw.host),
+    guest: normalizeBoard(raw.guest),
+    guardianZone: toArray<CardInstance>(raw.guardianZone),
+    lastMove: raw.lastMove ?? null,
+    attackBeam: raw.attackBeam ?? null,
+    logs: toArray<BattleLogEntry>(raw.logs),
+  };
+}
+
+export function normalizeRoomDoc(raw: RoomDocument): RoomDocument {
+  return {
+    ...raw,
+    sharedCards: raw.sharedCards ?? {},
+    dice: raw.dice ?? null,
+    state: raw.state ? normalizeRoomMatchState(raw.state) : null,
+  };
+}
+
 const flipZoneRef = (refObj: ZoneRef): ZoneRef => {
   if (refObj.side === 'shared') return refObj;
   return { ...refObj, side: flipSide(refObj.side) };
@@ -109,13 +211,14 @@ const flipBoard = (board: PlayerBoardState): PlayerBoardState => {
  * Converts canonical RoomMatchState (host-centric) to the local player's 180-deg perspective.
  */
 export function roomToLocalSnapshot(
-  roomState: RoomMatchState,
+  rawState: RoomMatchState,
   myRole: RoomRole
 ): BattleSnapshot & {
   lastMove: LastMoveState | null;
   attackBeam: AttackBeamState | null;
   logs: BattleLogEntry[];
 } {
+  const roomState = normalizeRoomMatchState(rawState);
   if (myRole === 'host') {
     return {
       turn: roomState.turn,
@@ -351,7 +454,7 @@ export async function createOnlineRoom(
   };
 
   if (rtdb) {
-    await set(ref(rtdb, `rooms/${code}`), doc);
+    await set(ref(rtdb, `rooms/${code}`), stripUndefined(doc));
   } else {
     writeLocalRoom(doc);
   }
@@ -369,7 +472,7 @@ export async function joinOnlineRoom(
   let existing: RoomDocument | null = null;
   if (rtdb) {
     const snap = await get(ref(rtdb, `rooms/${code}`));
-    existing = snap.exists() ? (snap.val() as RoomDocument) : null;
+    existing = snap.exists() ? normalizeRoomDoc(snap.val() as RoomDocument) : null;
   } else {
     existing = readLocalRoom(code);
   }
@@ -403,7 +506,7 @@ export async function joinOnlineRoom(
   };
 
   if (rtdb) {
-    await set(ref(rtdb, `rooms/${code}`), nextDoc);
+    await set(ref(rtdb, `rooms/${code}`), stripUndefined(nextDoc));
   } else {
     writeLocalRoom(nextDoc);
   }
@@ -464,11 +567,14 @@ export async function pushRoomState(
   state: RoomMatchState
 ): Promise<void> {
   if (rtdb) {
-    await update(ref(rtdb, `rooms/${code}`), {
-      seq,
-      updatedBy: role,
-      state,
-    });
+    await update(
+      ref(rtdb, `rooms/${code}`),
+      stripUndefined({
+        seq,
+        updatedBy: role,
+        state,
+      })
+    );
   } else {
     const curr = readLocalRoom(code);
     if (curr) {
@@ -489,7 +595,7 @@ export function subscribeRoom(
   if (rtdb) {
     const unsub = onValue(ref(rtdb, `rooms/${code}`), (snap) => {
       if (snap.exists()) {
-        onUpdate(snap.val() as RoomDocument);
+        onUpdate(normalizeRoomDoc(snap.val() as RoomDocument));
       }
     });
     return unsub;

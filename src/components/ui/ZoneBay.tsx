@@ -116,18 +116,14 @@ export const ZoneBay: React.FC<ZoneBayProps> = ({
                     </span>
                   </div>
                 </div>
+              ) : cardVisual.card?.imageUrl ? (
+                <img
+                  src={cardVisual.card.imageUrl}
+                  alt={cardVisual.card.name}
+                  className="w-full h-full object-cover"
+                />
               ) : (
                 <div className="relative w-full h-full p-[6px] flex flex-col justify-between">
-                  {cardVisual.card?.imageUrl && (
-                    <>
-                      <img
-                        src={cardVisual.card.imageUrl}
-                        alt={cardVisual.card.name}
-                        className="absolute inset-0 w-full h-full object-cover"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/20 to-black/85" />
-                    </>
-                  )}
                   <div className="relative flex items-center justify-between">
                     <span className="font-display text-[10px] font-extrabold text-[#E6E9EF]">
                       G{cardVisual.card?.grade ?? 0}
