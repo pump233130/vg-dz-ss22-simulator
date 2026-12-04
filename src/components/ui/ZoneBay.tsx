@@ -49,6 +49,10 @@ interface ZoneBayProps {
   count?: number | string | null;
   active?: boolean;
   cardVisual?: ZoneCardVisual | null;
+  draggable?: boolean;
+  onDragStart?: (e: React.DragEvent) => void;
+  onMouseEnter?: (e: React.MouseEvent) => void;
+  onMouseLeave?: () => void;
   onClick?: () => void;
 }
 
@@ -62,6 +66,10 @@ export const ZoneBay: React.FC<ZoneBayProps> = ({
   count,
   active = false,
   cardVisual,
+  draggable = false,
+  onDragStart,
+  onMouseEnter,
+  onMouseLeave,
   onClick,
 }) => {
   const ww = width - 12;
@@ -71,11 +79,21 @@ export const ZoneBay: React.FC<ZoneBayProps> = ({
 
   return (
     <div
+      draggable={draggable}
+      onDragStart={onDragStart}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
       onClick={onClick}
       style={{ left: x, top: y, width, height }}
       className={`absolute rounded-[6px] p-[6px] transition-colors ${
         active ? 'vg-bevel-outer-active' : 'vg-bevel-outer'
-      } ${onClick ? 'cursor-pointer hover:border-[#d4d8df]' : ''}`}
+      } ${
+        draggable
+          ? 'cursor-grab active:cursor-grabbing hover:border-[#d4d8df]'
+          : onClick
+          ? 'cursor-pointer hover:border-[#d4d8df]'
+          : ''
+      }`}
     >
       <div className="relative w-full h-full rounded-[4px] vg-recessed-well overflow-hidden select-none">
         <CornerTicks width={ww} height={wh} />

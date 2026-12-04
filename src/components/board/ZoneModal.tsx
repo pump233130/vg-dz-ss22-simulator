@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Shuffle, Eye, Layers, Sparkles, GripVertical } from 'lucide-react';
 import { CardInstance } from '../../types/vg';
 import { Side, useBattleStore, ZoneRef } from '../../store/useBattleStore';
@@ -24,6 +24,13 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
   const [targetRIdx, setTargetRIdx] = useState<0 | 1 | 2 | 3 | 4>(0);
   const [hoverZoom, setHoverZoom] = useState<HoverZoomTarget | null>(null);
 
+  useEffect(() => {
+    setLookCount(null);
+    setMulliganMode(false);
+    setMulliganSelected([]);
+    setHoverZoom(null);
+  }, [modal]);
+
   if (!modal) return null;
 
   const sideLabel = (s: Side) => (s === 'player' ? '我方' : '對手');
@@ -48,6 +55,7 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
         key={card.instanceId}
         draggable
         onDragStart={(e) => {
+          setHoverZoom(null);
           e.dataTransfer.setData(
             DRAG_DATA_MIME,
             JSON.stringify({ instanceId: card.instanceId, from: effectiveFrom })
@@ -67,36 +75,45 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
             }
           }}
           onMouseLeave={() => setHoverZoom(null)}
-          className="flex items-center gap-[10px] min-w-0 flex-1"
+          className="flex items-center gap-[12px] min-w-0 flex-1"
         >
           <GripVertical className="w-[14px] h-[14px] text-[#6E7480] shrink-0" />
-          {!card.faceDown && def?.imageUrl && (
+          {!card.faceDown && def?.imageUrl ? (
             <img
               src={def.imageUrl}
               alt={def.name}
-              className="w-[30px] h-[42px] rounded-[3px] object-cover border border-[#525866] shrink-0"
+              className="w-[54px] h-[78px] rounded-[4px] object-cover border border-[#6E7480] shrink-0"
             />
+          ) : (
+            <div className="w-[54px] h-[78px] rounded-[4px] bg-[#121417] border border-[#525866] flex items-center justify-center font-display text-[12px] font-bold text-[#9AA1AE] shrink-0">
+              {card.faceDown ? '裏側' : `G${def?.grade ?? 0}`}
+            </div>
           )}
-          <span className="px-[7px] py-[3px] rounded bg-[#121417] border border-[#6E7480] font-display text-[11px] font-bold text-[#E6E9EF] shrink-0">
-            G{def?.grade ?? 0}
-          </span>
-          <div className="min-w-0">
+          <div className="min-w-0 flex flex-col gap-[3px]">
             <div className="text-[13px] font-bold text-white truncate flex items-center gap-[6px]">
-              {def?.name ?? card.cardId}
+              <span className="px-[6px] py-[1px] rounded bg-[#121417] border border-[#6E7480] font-display text-[10px] font-bold text-[#E6E9EF] shrink-0">
+                G{def?.grade ?? 0}
+              </span>
+              <span className="truncate">{def?.name ?? card.cardId}</span>
               {fromRef.side !== 'shared' && card.ownerSide !== fromRef.side && (
-                <span className="px-[5px] py-[1px] rounded bg-[#D4D8DF] text-[#111214] text-[10px] font-extrabold">
+                <span className="px-[5px] py-[1px] rounded bg-[#D4D8DF] text-[#111214] text-[10px] font-extrabold shrink-0">
                   {sideLabel(card.ownerSide)}卡 (收押)
                 </span>
               )}
               {card.faceDown && (
-                <span className="px-[5px] py-[1px] rounded bg-[#262930] border border-[#7A818E] text-[#9AA1AE] text-[10px]">
+                <span className="px-[5px] py-[1px] rounded bg-[#262930] border border-[#7A818E] text-[#9AA1AE] text-[10px] shrink-0">
                   裏側
                 </span>
               )}
             </div>
-            <div className="text-[11px] text-[#8B929E] truncate">
+            <div className="text-[11px] font-display text-[#B8BFC9] truncate">
               PWR {def?.power ?? 0} · SHD {def?.shield ?? 0}
             </div>
+            {!card.faceDown && def?.skillText && (
+              <div className="text-[11px] text-[#7A818E] truncate">
+                {def.skillText.replace(/\s+/g, ' ')}
+              </div>
+            )}
           </div>
         </div>
 
@@ -222,7 +239,13 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
     const deckCards = store[side].deck;
     const visibleDeck =
       lookCount === 'all'
-        ? deckCards
+        ? [...deckCards].sort((a, b) => {
+            const da = store.cardsCatalog[a.cardId];
+            const db = store.cardsCatalog[b.cardId];
+            const gDiff = (da?.grade ?? 0) - (db?.grade ?? 0);
+            if (gDiff !== 0) return gDiff;
+            return (da?.name ?? '').localeCompare(db?.name ?? '');
+          })
         : lookCount
         ? deckCards.slice(0, lookCount)
         : [];
@@ -234,7 +257,7 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
       >
         <div
           onClick={(e) => e.stopPropagation()}
-          className="w-[820px] max-h-[820px] rounded-[8px] vg-bevel-outer p-[7px]"
+          className="w-[880px] max-h-[860px] rounded-[8px] vg-bevel-outer p-[7px]"
         >
           <div className="vg-recessed-well rounded-[5px] p-[22px] flex flex-col gap-[16px]">
             <div className="flex items-center justify-between border-b border-[#3E434D] pb-[12px]">
@@ -251,13 +274,17 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
 
             <div className="grid grid-cols-4 gap-[10px]">
               <button
-                onClick={() => store.drawCard(side, 1)}
+                onClick={() => {
+                  setLookCount(null);
+                  store.drawCard(side, 1);
+                }}
                 className="vg-silver-btn py-[10px] rounded-[5px] text-[13px] font-bold cursor-pointer"
               >
                 抽 1 張 (Draw)
               </button>
               <button
                 onClick={() => {
+                  setLookCount(null);
                   store.triggerCheck(side, 'drive');
                   onClose();
                 }}
@@ -267,6 +294,7 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
               </button>
               <button
                 onClick={() => {
+                  setLookCount(null);
                   store.triggerCheck(side, 'damage');
                   onClose();
                 }}
@@ -275,7 +303,10 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
                 傷害判定 (Damage)
               </button>
               <button
-                onClick={() => store.shuffleDeck(side)}
+                onClick={() => {
+                  setLookCount(null);
+                  store.shuffleDeck(side);
+                }}
                 className="vg-metal-btn py-[10px] rounded-[5px] text-[13px] font-bold text-[#D4D8DF] flex items-center justify-center gap-[6px] cursor-pointer"
               >
                 <Shuffle className="w-[14px] h-[14px]" />
@@ -285,9 +316,13 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
               <button
                 onClick={() => {
                   setMulliganMode(false);
-                  setLookCount(5);
+                  setLookCount((prev) => (prev === 5 ? null : 5));
                 }}
-                className="vg-metal-btn py-[9px] rounded-[5px] text-[12px] font-bold text-[#D4D8DF] flex items-center justify-center gap-[5px] cursor-pointer"
+                className={`py-[9px] rounded-[5px] text-[12px] font-bold flex items-center justify-center gap-[5px] cursor-pointer ${
+                  lookCount === 5
+                    ? 'bg-[#D4D8DF] text-[#111214] border border-white'
+                    : 'vg-metal-btn text-[#D4D8DF]'
+                }`}
               >
                 <Eye className="w-[13px] h-[13px]" />
                 看牌頂 5 張
@@ -295,9 +330,13 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
               <button
                 onClick={() => {
                   setMulliganMode(false);
-                  setLookCount(7);
+                  setLookCount((prev) => (prev === 7 ? null : 7));
                 }}
-                className="vg-metal-btn py-[9px] rounded-[5px] text-[12px] font-bold text-[#D4D8DF] flex items-center justify-center gap-[5px] cursor-pointer"
+                className={`py-[9px] rounded-[5px] text-[12px] font-bold flex items-center justify-center gap-[5px] cursor-pointer ${
+                  lookCount === 7
+                    ? 'bg-[#D4D8DF] text-[#111214] border border-white'
+                    : 'vg-metal-btn text-[#D4D8DF]'
+                }`}
               >
                 <Eye className="w-[13px] h-[13px]" />
                 看牌頂 7 張
@@ -305,21 +344,31 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
               <button
                 onClick={() => {
                   setMulliganMode(false);
-                  setLookCount('all');
+                  setLookCount((prev) => (prev === 'all' ? null : 'all'));
                 }}
-                className="vg-metal-btn py-[9px] rounded-[5px] text-[12px] font-bold text-[#D4D8DF] cursor-pointer"
+                className={`py-[9px] rounded-[5px] text-[12px] font-bold cursor-pointer ${
+                  lookCount === 'all'
+                    ? 'bg-[#D4D8DF] text-[#111214] border border-white'
+                    : 'vg-metal-btn text-[#D4D8DF]'
+                }`}
               >
                 檢索全牌組
               </button>
               <button
-                onClick={() => store.soulCharge(side, 1)}
+                onClick={() => {
+                  setLookCount(null);
+                  store.soulCharge(side, 1);
+                }}
                 className="vg-metal-btn py-[9px] rounded-[5px] text-[12px] font-bold text-[#D4D8DF] cursor-pointer"
               >
                 SC 1（充魂）
               </button>
 
               <button
-                onClick={() => store.millCard(side, 1)}
+                onClick={() => {
+                  setLookCount(null);
+                  store.millCard(side, 1);
+                }}
                 className="vg-metal-btn py-[9px] rounded-[5px] text-[12px] font-bold text-[#B8BFC9] cursor-pointer"
               >
                 牌頂 1 張入 Drop
@@ -386,20 +435,32 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
 
             {lookCount !== null && (
               <div className="flex flex-col gap-[8px]">
-                <div className="flex items-center justify-between text-[12px] text-[#9AA1AE]">
+                <div className="flex items-center justify-between text-[12px] text-[#B8BFC9]">
                   <span>
                     {lookCount === 'all'
-                      ? '全牌組檢索（取完記得按「洗牌」）'
-                      : `牌組頂端前 ${visibleDeck.length} 張`}
+                      ? '全牌組檢索（依 Grade 排序，不暴露牌頂順序）'
+                      : `牌組頂端前 ${visibleDeck.length} 張（由上至下）`}
                   </span>
-                  <button
-                    onClick={() => store.shuffleDeck(side)}
-                    className="px-[10px] py-[4px] rounded bg-[#24272D] border border-[#7A818E] text-white text-[11px] font-bold cursor-pointer"
-                  >
-                    洗牌完畢
-                  </button>
+                  <div className="flex items-center gap-[8px]">
+                    <button
+                      onClick={() => setLookCount(null)}
+                      className="px-[10px] py-[4px] rounded bg-[#1B1D22] border border-[#525866] text-[#D4D8DF] hover:border-white text-[11px] font-bold cursor-pointer"
+                    >
+                      收起
+                    </button>
+                    <button
+                      onClick={() => {
+                        store.shuffleDeck(side);
+                        setLookCount(null);
+                        onClose();
+                      }}
+                      className="px-[10px] py-[4px] rounded bg-[#24272D] border border-[#7A818E] text-white text-[11px] font-bold cursor-pointer"
+                    >
+                      洗牌並關閉
+                    </button>
+                  </div>
                 </div>
-                <div className="max-h-[340px] overflow-y-auto vg-scrollbar flex flex-col gap-[6px]">
+                <div className="max-h-[360px] overflow-y-auto vg-scrollbar flex flex-col gap-[6px]">
                   {visibleDeck.map((c) =>
                     renderCardRow(c, { side, zone: 'deck' })
                   )}
@@ -408,6 +469,7 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
             )}
           </div>
         </div>
+        <CardHoverZoom target={hoverZoom} />
       </div>
     );
   }
