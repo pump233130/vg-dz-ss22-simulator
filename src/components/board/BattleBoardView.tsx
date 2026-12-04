@@ -23,6 +23,7 @@ import {
   subscribeRoom,
 } from '../../services/roomSync';
 import { CardInstance, Phase } from '../../types/vg';
+import { PRESET_DECKS } from '../../data/dzss22';
 import { CircleG, CircleR, CircleV } from '../svg/CircleEmblems';
 import { DamageBay, EnergyBay, ZoneBay } from '../ui/ZoneBay';
 import { BoardCard, DRAG_DATA_MIME } from './BoardCard';
@@ -84,7 +85,7 @@ export const BattleBoardView: React.FC = () => {
   const [hoveredDmgId, setHoveredDmgId] = useState<string | null>(null);
 
   const playerDeck = useMemo(
-    () => decks.find((d) => d.id === selectedDeckId) ?? decks[0],
+    () => decks.find((d) => d.id === selectedDeckId) ?? decks[0] ?? PRESET_DECKS[0],
     [decks, selectedDeckId]
   );
 

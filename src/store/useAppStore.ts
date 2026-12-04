@@ -42,6 +42,8 @@ interface AppState {
   createDeck: (name: string, nation: Nation) => string;
   duplicateDeck: (deckId: string) => string | null;
   deleteDeck: (deckId: string) => void;
+  clearPresetDecks: () => void;
+  restorePresetDecks: () => void;
   saveDeckNow: (deckId: string) => Promise<void>;
   saveCustomCard: (card: CardDefinition) => Promise<void>;
   importDeckBundle: (
@@ -51,14 +53,31 @@ interface AppState {
 }
 
 const PHASE_ORDER: Phase[] = ['STAND', 'DRAW', 'RIDE', 'MAIN', 'BATTLE', 'END'];
+const DELETED_TOMBSTONE_TAG = '__DELETED__';
+
+const makePresetTombstone = (deck: DeckDefinition): DeckDefinition => ({
+  id: deck.id,
+  name: deck.name,
+  leaderName: '',
+  nation: deck.nation,
+  mechanicTag: DELETED_TOMBSTONE_TAG,
+  isPreset: true,
+  rideDeck: [],
+  mainDeck: [],
+  updatedAt: Date.now(),
+});
 
 const mergeDecks = (
   vaultDecks: Record<string, DeckDefinition>
 ): DeckDefinition[] => {
-  const mergedPresets = PRESET_DECKS.map((p) => vaultDecks[p.id] ?? p);
+  const mergedPresets = PRESET_DECKS.filter(
+    (p) => vaultDecks[p.id]?.mechanicTag !== DELETED_TOMBSTONE_TAG
+  ).map((p) => vaultDecks[p.id] ?? p);
   const presetIds = new Set(PRESET_DECKS.map((p) => p.id));
   const customDecks = Object.values(vaultDecks)
-    .filter((d) => !presetIds.has(d.id))
+    .filter(
+      (d) => !presetIds.has(d.id) && d.mechanicTag !== DELETED_TOMBSTONE_TAG
+    )
     .sort((a, b) => b.updatedAt - a.updatedAt);
   return [...customDecks, ...mergedPresets];
 };
@@ -231,19 +250,74 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   deleteDeck: (deckId) => {
     const target = get().decks.find((d) => d.id === deckId);
-    if (!target || target.isPreset) return;
+    if (!target) return;
+
+    if (target.isPreset) {
+      saveDeckToVault(makePresetTombstone(target)).catch(() => {});
+    } else {
+      deleteDeckFromVault(deckId).catch(() => {});
+    }
+
     set((state) => {
       const remaining = state.decks.filter((d) => d.id !== deckId);
-      const fallbackId = remaining[0]?.id ?? PRESET_DECKS[0].id;
+      const fallbackId = remaining[0]?.id ?? '';
       return {
         decks: remaining,
         selectedDeckId:
           state.selectedDeckId === deckId ? fallbackId : state.selectedDeckId,
         editingDeckId:
           state.editingDeckId === deckId ? fallbackId : state.editingDeckId,
+        view: remaining.length === 0 && state.view === 'deckbuild' ? 'lobby' : state.view,
       };
     });
-    deleteDeckFromVault(deckId).catch(() => {});
+  },
+
+  clearPresetDecks: () => {
+    const presetsToDelete = get().decks.filter((d) => d.isPreset);
+    if (presetsToDelete.length === 0) return;
+
+    for (const p of presetsToDelete) {
+      saveDeckToVault(makePresetTombstone(p)).catch(() => {});
+    }
+
+    set((state) => {
+      const remaining = state.decks.filter((d) => !d.isPreset);
+      const fallbackId = remaining[0]?.id ?? '';
+      return {
+        decks: remaining,
+        selectedDeckId:
+          remaining.some((d) => d.id === state.selectedDeckId)
+            ? state.selectedDeckId
+            : fallbackId,
+        editingDeckId:
+          remaining.some((d) => d.id === state.editingDeckId)
+            ? state.editingDeckId
+            : fallbackId,
+      };
+    });
+  },
+
+  restorePresetDecks: () => {
+    const existingIds = new Set(get().decks.map((d) => d.id));
+    const missingPresets = PRESET_DECKS.filter((p) => !existingIds.has(p.id));
+    if (missingPresets.length === 0) return;
+
+    for (const p of missingPresets) {
+      deleteDeckFromVault(p.id).catch(() => {});
+    }
+
+    set((state) => {
+      const customDecks = state.decks.filter((d) => !d.isPreset);
+      const byId = new Map(state.decks.filter((d) => d.isPreset).map((d) => [d.id, d]));
+      const restoredPresets = PRESET_DECKS.map((p) => byId.get(p.id) ?? p);
+      const nextDecks = [...customDecks, ...restoredPresets];
+      const fallbackId = nextDecks[0]?.id ?? '';
+      return {
+        decks: nextDecks,
+        selectedDeckId: state.selectedDeckId || fallbackId,
+        editingDeckId: state.editingDeckId || fallbackId,
+      };
+    });
   },
 
   saveDeckNow: async (deckId) => {

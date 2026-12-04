@@ -1,7 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Check, Search, Dices, Link2, LogOut, Play } from 'lucide-react';
+import {
+  Copy,
+  Check,
+  Search,
+  Dices,
+  Link2,
+  LogOut,
+  Play,
+  Trash2,
+  RotateCcw,
+} from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useBattleStore } from '../../store/useBattleStore';
+import { PRESET_DECKS } from '../../data/dzss22';
 import { NATION_LABELS_ZH, Nation } from '../../types/vg';
 import { DeckImportModal } from '../deck/DeckImportModal';
 import {
@@ -33,6 +44,10 @@ export const RoomLobbyView: React.FC = () => {
     selectedDeckId,
     selectDeck,
     openDeckEditor,
+    createDeck,
+    deleteDeck,
+    clearPresetDecks,
+    restorePresetDecks,
     setView,
     vaultMode,
   } = useAppStore();
@@ -58,6 +73,12 @@ export const RoomLobbyView: React.FC = () => {
     () => decks.find((d) => d.id === selectedDeckId) ?? decks[0],
     [decks, selectedDeckId]
   );
+
+  const presetCountInVault = useMemo(
+    () => decks.filter((d) => d.isPreset).length,
+    [decks]
+  );
+  const hasHiddenPresets = presetCountInVault < PRESET_DECKS.length;
 
   // Read ?room=VG-XXXX query parameter on mount
   useEffect(() => {
@@ -103,7 +124,11 @@ export const RoomLobbyView: React.FC = () => {
   }, [decks, nationFilter, searchQuery]);
 
   const handleCreateRoom = async () => {
-    if (!selectedDeck || busy) return;
+    if (!selectedDeck) {
+      setLobbyNotice('請先匯入或新建至少 1 副卡組');
+      return;
+    }
+    if (busy) return;
     setBusy(true);
     setLobbyNotice(null);
     try {
@@ -128,7 +153,11 @@ export const RoomLobbyView: React.FC = () => {
       setLobbyNotice('請先輸入房號，或使用下方單人試牌模式');
       return;
     }
-    if (!selectedDeck || busy) return;
+    if (!selectedDeck) {
+      setLobbyNotice('請先匯入或新建至少 1 副卡組');
+      return;
+    }
+    if (busy) return;
     setBusy(true);
     setLobbyNotice(null);
     try {
@@ -199,6 +228,10 @@ export const RoomLobbyView: React.FC = () => {
   };
 
   const handleSoloBoard = () => {
+    if (!selectedDeck) {
+      setLobbyNotice('請先匯入或新建至少 1 副卡組');
+      return;
+    }
     leaveMultiplayer();
     setView('board');
   };
@@ -244,7 +277,13 @@ export const RoomLobbyView: React.FC = () => {
             對戰大廳
           </button>
           <button
-            onClick={() => openDeckEditor(selectedDeckId)}
+            onClick={() => {
+              if (!selectedDeck) {
+                setLobbyNotice('請先匯入或新建至少 1 副卡組');
+                return;
+              }
+              openDeckEditor(selectedDeckId);
+            }}
             className="px-[20px] py-[10px] rounded-[5px] bg-[#1B1D22] border border-[#454B57] text-[14px] font-bold text-[#B8BFC9] hover:border-[#8B929E] cursor-pointer"
           >
             卡組編輯器
@@ -492,6 +531,36 @@ export const RoomLobbyView: React.FC = () => {
                 >
                   + 匯入 Deck Log / JSON
                 </button>
+                {presetCountInVault > 0 && (
+                  <button
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          '確定清空所有預設卡組？（之後可隨時按「還原預設」恢復，不影響自訂/匯入卡組）'
+                        )
+                      ) {
+                        clearPresetDecks();
+                        setLobbyNotice('已清空所有預設卡組，你可自由匯入自己的 Deck Log 卡組');
+                      }
+                    }}
+                    className="px-[12px] py-[8px] rounded-[5px] bg-[#17191E] border border-[#525866] text-[12px] font-bold text-[#B8BFC9] hover:text-white hover:border-[#9AA1AE] flex items-center gap-[5px] cursor-pointer"
+                  >
+                    <Trash2 className="w-[13px] h-[13px]" />
+                    清空預設 ({presetCountInVault})
+                  </button>
+                )}
+                {hasHiddenPresets && (
+                  <button
+                    onClick={() => {
+                      restorePresetDecks();
+                      setLobbyNotice('已還原 VG-DZ-SS22 預設卡組');
+                    }}
+                    className="px-[12px] py-[8px] rounded-[5px] bg-[#17191E] border border-[#525866] text-[12px] font-bold text-[#D4D8DF] hover:border-white flex items-center gap-[5px] cursor-pointer"
+                  >
+                    <RotateCcw className="w-[13px] h-[13px]" />
+                    還原預設
+                  </button>
+                )}
               </div>
             </div>
 
@@ -521,6 +590,40 @@ export const RoomLobbyView: React.FC = () => {
             </div>
 
             <div className="flex-1 overflow-y-auto vg-scrollbar pr-[6px]">
+              {filteredDecks.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center gap-[16px] text-center">
+                  <div className="text-[16px] font-bold text-[#D4D8DF]">
+                    {decks.length === 0
+                      ? '目前卡組庫為空，請匯入或新建你的卡組'
+                      : '找不到符合條件的卡組'}
+                  </div>
+                  <div className="flex items-center gap-[10px]">
+                    <button
+                      onClick={() => setImportOpen(true)}
+                      className="vg-silver-btn px-[18px] py-[9px] rounded-[5px] text-[13px] font-bold cursor-pointer"
+                    >
+                      + 匯入 Deck Log / JSON
+                    </button>
+                    <button
+                      onClick={() => {
+                        const nid = createDeck('我的自訂卡組', 'dragon_empire');
+                        openDeckEditor(nid);
+                      }}
+                      className="vg-metal-btn px-[16px] py-[9px] rounded-[5px] text-[13px] font-bold text-white cursor-pointer"
+                    >
+                      新建空白牌組
+                    </button>
+                    {hasHiddenPresets && (
+                      <button
+                        onClick={() => restorePresetDecks()}
+                        className="px-[14px] py-[9px] rounded-[5px] bg-[#17191E] border border-[#525866] text-[13px] font-bold text-[#D4D8DF] hover:border-white cursor-pointer"
+                      >
+                        還原預設卡組
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
               <div className="grid grid-cols-3 gap-[22px] pb-[12px]">
                 {filteredDecks.map((d) => {
                   const isSelected = d.id === selectedDeckId;
@@ -592,13 +695,13 @@ export const RoomLobbyView: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between pt-[4px]">
+                      <div className="flex items-center justify-between pt-[4px] gap-[8px]">
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
                             selectDeck(d.id);
                           }}
-                          className={`px-[16px] py-[8px] rounded-[5px] text-[13px] font-bold cursor-pointer ${
+                          className={`px-[14px] py-[8px] rounded-[5px] text-[13px] font-bold cursor-pointer ${
                             isSelected
                               ? 'bg-[#D4D8DF] text-[#111214] border border-white'
                               : 'bg-[#22252C] text-[#E6E9EF] border border-[#525866] hover:border-[#9AA1AE]'
@@ -606,20 +709,36 @@ export const RoomLobbyView: React.FC = () => {
                         >
                           {isSelected ? '✓ 已選用此牌組' : '選用此牌組'}
                         </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openDeckEditor(d.id);
-                          }}
-                          className="px-[16px] py-[8px] rounded-[5px] bg-[#17191E] border border-[#6E7480] text-[13px] font-bold text-[#B8BFC9] hover:text-white hover:border-[#D4D8DF] cursor-pointer"
-                        >
-                          編輯卡表
-                        </button>
+                        <div className="flex items-center gap-[6px]">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openDeckEditor(d.id);
+                            }}
+                            className="px-[14px] py-[8px] rounded-[5px] bg-[#17191E] border border-[#6E7480] text-[13px] font-bold text-[#B8BFC9] hover:text-white hover:border-[#D4D8DF] cursor-pointer"
+                          >
+                            編輯卡表
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (window.confirm(`確定刪除卡組「${d.name}」？`)) {
+                                deleteDeck(d.id);
+                                setLobbyNotice(`已刪除卡組「${d.name}」`);
+                              }
+                            }}
+                            title="刪除此卡組"
+                            className="p-[8px] rounded-[5px] bg-[#17191E] border border-[#525866] text-[#9AA1AE] hover:text-white hover:border-[#E6E9EF] cursor-pointer"
+                          >
+                            <Trash2 className="w-[15px] h-[15px]" />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
                 })}
               </div>
+              )}
             </div>
           </div>
         </div>

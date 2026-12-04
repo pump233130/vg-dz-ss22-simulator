@@ -45,7 +45,18 @@ export const DeckBuildView: React.FC = () => {
     vaultMode,
   } = useAppStore();
 
-  const deck = decks.find((d) => d.id === editingDeckId) ?? decks[0];
+  const rawDeck = decks.find((d) => d.id === editingDeckId) ?? decks[0];
+  const deck = rawDeck ?? {
+    id: '__empty__',
+    name: '目前無卡組',
+    leaderName: '',
+    nation: 'dragon_empire' as Nation,
+    mechanicTag: '',
+    isPreset: false,
+    rideDeck: [],
+    mainDeck: [],
+    updatedAt: 0,
+  };
 
   const [selectedCardId, setSelectedCardId] = useState<string>(
     deck.rideDeck[3] ?? deck.rideDeck[0]
@@ -136,6 +147,20 @@ export const DeckBuildView: React.FC = () => {
     }
     setEditingName(false);
   };
+
+  if (!rawDeck) {
+    return (
+      <div className="w-[1920px] h-[1080px] bg-[#111317] flex flex-col items-center justify-center gap-[18px] text-[#E6E9EF]">
+        <div className="text-[20px] font-bold">目前卡組庫為空</div>
+        <button
+          onClick={() => setView('lobby')}
+          className="vg-silver-btn px-[22px] py-[10px] rounded-[6px] text-[14px] font-bold cursor-pointer"
+        >
+          返回對戰大廳
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -239,18 +264,18 @@ export const DeckBuildView: React.FC = () => {
             <CopyPlus className="w-[14px] h-[14px]" />
             複製
           </button>
-          {!deck.isPreset && (
-            <button
-              onClick={() => {
+          <button
+            onClick={() => {
+              if (window.confirm(`確定刪除卡組「${deck.name}」？`)) {
                 deleteDeck(deck.id);
-                flashNotice('已刪除自訂牌組');
-              }}
-              className="vg-metal-btn px-[12px] py-[9px] rounded-[5px] flex items-center gap-[5px] text-[12px] font-bold text-[#9AA1AE] hover:text-white cursor-pointer"
-            >
-              <Trash2 className="w-[14px] h-[14px]" />
-              刪除
-            </button>
-          )}
+                flashNotice('已刪除卡組');
+              }
+            }}
+            className="vg-metal-btn px-[12px] py-[9px] rounded-[5px] flex items-center gap-[5px] text-[12px] font-bold text-[#9AA1AE] hover:text-white cursor-pointer"
+          >
+            <Trash2 className="w-[14px] h-[14px]" />
+            刪除
+          </button>
           <button
             onClick={() => setImportTab('decklog')}
             className="vg-metal-btn px-[13px] py-[9px] rounded-[5px] flex items-center gap-[6px] text-[12px] font-bold text-[#E6E9EF] cursor-pointer"

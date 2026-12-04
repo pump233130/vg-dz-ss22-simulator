@@ -7,7 +7,7 @@ import { exportDeckBundle, parseDeckLogInput } from '../../utils/deckImport';
 interface DeckImportModalProps {
   open: boolean;
   initialTab?: 'decklog' | 'json' | 'export';
-  activeDeck: DeckDefinition;
+  activeDeck?: DeckDefinition | null;
   onClose: () => void;
   onImported: (deckId: string) => void;
 }
@@ -17,16 +17,6 @@ const DEFAULT_PROXY_URL = (
   (import.meta.env.VITE_DECKLOG_PROXY_URL as string) ||
   'https://vg-decklog-proxy.vg-dz-ss22-simulator.workers.dev'
 ).replace(/\/+$/, '');
-
-const loadSafeProxyUrl = (): string => {
-  if (typeof window === 'undefined') return DEFAULT_PROXY_URL;
-  const saved = (window.localStorage.getItem(LS_PROXY_KEY) || '').trim();
-  if (!saved || saved.includes('bushiroad.com')) {
-    if (saved) window.localStorage.removeItem(LS_PROXY_KEY);
-    return DEFAULT_PROXY_URL;
-  }
-  return saved.replace(/\/+$/, '');
-};
 
 const extractDeckLogCode = (input: string): string => {
   const trimmed = input.trim();
@@ -45,10 +35,10 @@ export const DeckImportModal: React.FC<DeckImportModalProps> = ({
 
   const [tab, setTab] = useState<'decklog' | 'json' | 'export'>(initialTab);
   const [deckName, setDeckName] = useState('');
-  const [nation, setNation] = useState<Nation>(activeDeck.nation);
+  const [nation, setNation] = useState<Nation>(
+    activeDeck?.nation ?? 'dragon_empire'
+  );
   const [deckLogCode, setDeckLogCode] = useState('');
-  const [proxyUrl, setProxyUrl] = useState(loadSafeProxyUrl);
-  const [showAdvancedProxy, setShowAdvancedProxy] = useState(false);
   const [fetchSummary, setFetchSummary] = useState<string | null>(null);
   const [rawText, setRawText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -57,37 +47,28 @@ export const DeckImportModal: React.FC<DeckImportModalProps> = ({
 
   if (!open) return null;
 
-  const exportedJson = JSON.stringify(
-    exportDeckBundle(activeDeck, cards),
-    null,
-    2
-  );
+  const exportedJson = activeDeck
+    ? JSON.stringify(exportDeckBundle(activeDeck, cards), null, 2)
+    : '';
 
   const handleFetchCode = async () => {
     const code = extractDeckLogCode(deckLogCode);
     if (!/^[A-Z0-9]{4,10}$/.test(code)) {
-      setError('請輸入有效 Deck Log 代碼（例如 1FEDVA）或完整 decklog.bushiroad.com/view/... 網址');
+      setError(
+        '請輸入有效 Deck Log 代碼（例如 1FEDVA）或完整 decklog.bushiroad.com/view/... 網址'
+      );
       return;
     }
 
-    const activeProxy =
-      !proxyUrl.trim() || proxyUrl.includes('bushiroad.com')
-        ? DEFAULT_PROXY_URL
-        : proxyUrl.trim().replace(/\/+$/, '');
-    if (activeProxy !== proxyUrl) setProxyUrl(activeProxy);
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(LS_PROXY_KEY);
+    }
 
     setBusy(true);
     setError(null);
     setFetchSummary(null);
     try {
-      if (typeof window !== 'undefined') {
-        if (activeProxy === DEFAULT_PROXY_URL) {
-          window.localStorage.removeItem(LS_PROXY_KEY);
-        } else {
-          window.localStorage.setItem(LS_PROXY_KEY, activeProxy);
-        }
-      }
-      const url = `${activeProxy}?code=${encodeURIComponent(code)}`;
+      const url = `${DEFAULT_PROXY_URL}?code=${encodeURIComponent(code)}`;
       const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
@@ -148,6 +129,7 @@ export const DeckImportModal: React.FC<DeckImportModalProps> = ({
   };
 
   const handleDownloadJson = () => {
+    if (!activeDeck) return;
     const blob = new Blob([exportedJson], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -184,7 +166,7 @@ export const DeckImportModal: React.FC<DeckImportModalProps> = ({
               [
                 ['decklog', 'Deck Log / 文字卡表匯入'],
                 ['json', 'JSON 檔匯入'],
-                ['export', '匯出當前牌組 JSON'],
+                ...(activeDeck ? ([['export', '匯出當前牌組 JSON']] as const) : []),
               ] as const
             ).map(([k, lbl]) => (
               <button
@@ -204,7 +186,7 @@ export const DeckImportModal: React.FC<DeckImportModalProps> = ({
             ))}
           </div>
 
-          {tab === 'export' ? (
+          {tab === 'export' && activeDeck ? (
             <div className="flex flex-col gap-[12px]">
               <textarea
                 readOnly
@@ -256,7 +238,7 @@ export const DeckImportModal: React.FC<DeckImportModalProps> = ({
               </div>
 
               {tab === 'decklog' && (
-                <div className="p-[10px] rounded-[5px] bg-[#16181D] border border-[#3E434D] flex flex-col gap-[8px]">
+                <div className="p-[10px] rounded-[5px] bg-[#16181D] border border-[#3E434D] flex flex-col gap-[6px]">
                   <div className="flex gap-[8px]">
                     <input
                       value={deckLogCode}
@@ -275,38 +257,9 @@ export const DeckImportModal: React.FC<DeckImportModalProps> = ({
                       {busy ? '抓取中...' : '一鍵抓取代碼'}
                     </button>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-[#7A818E]">
-                    <span>已內建免費 Cloudflare 代理，直接輸入代碼或網址即可抓取卡表與圖片</span>
-                    <button
-                      type="button"
-                      onClick={() => setShowAdvancedProxy((v) => !v)}
-                      className="text-[#9AA1AE] hover:text-white underline cursor-pointer"
-                    >
-                      {showAdvancedProxy ? '隱藏代理設定' : '進階：代理網址設定'}
-                    </button>
+                  <div className="text-[11px] text-[#7A818E]">
+                    直接輸入代碼或完整 Deck Log 網址即可自動經 Cloudflare 抓取卡表與官方卡圖
                   </div>
-                  {showAdvancedProxy && (
-                    <div className="flex gap-[8px]">
-                      <input
-                        value={proxyUrl}
-                        onChange={(e) => setProxyUrl(e.target.value)}
-                        placeholder="Cloudflare Worker 代理網址"
-                        className="flex-1 px-[10px] py-[6px] rounded bg-[#121417] border border-[#454B57] text-[11px] text-[#D4D8DF] outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProxyUrl(DEFAULT_PROXY_URL);
-                          if (typeof window !== 'undefined') {
-                            window.localStorage.removeItem(LS_PROXY_KEY);
-                          }
-                        }}
-                        className="px-[10px] py-[6px] rounded bg-[#1B1D22] border border-[#454B57] text-[11px] text-[#D4D8DF] hover:border-white cursor-pointer"
-                      >
-                        恢復預設
-                      </button>
-                    </div>
-                  )}
                 </div>
               )}
 
