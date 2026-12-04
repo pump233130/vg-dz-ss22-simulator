@@ -27,15 +27,26 @@ import { PRESET_DECKS } from '../../data/dzss22';
 import { CircleG, CircleR, CircleV } from '../svg/CircleEmblems';
 import { DamageBay, EnergyBay, ZoneBay } from '../ui/ZoneBay';
 import { CardHoverZoom, HoverZoomTarget } from '../ui/CardHoverZoom';
-import { BoardCard, DRAG_DATA_MIME } from './BoardCard';
+import {
+  BoardCard,
+  DRAG_DATA_MIME,
+  clearActiveDragPayload,
+  getActiveDragPayload,
+  readDragPayload,
+  startCardDrag,
+} from './BoardCard';
 import { ContextMenu, ContextMenuTarget } from './ContextMenu';
 import { ModalKind, ZoneModal } from './ZoneModal';
 import { CardInspector } from './CardInspector';
 
 const PHASES: Phase[] = ['STAND', 'DRAW', 'RIDE', 'MAIN', 'BATTLE', 'END'];
 
-const CARD_W = 118;
-const CARD_H = 164;
+const BAY_W = 106;
+const BAY_H = 144;
+const H_BAY_W = 148;
+const H_BAY_H = 102;
+const CARD_W = BAY_W;
+const CARD_H = BAY_H;
 const UNIT_W = 104;
 const UNIT_H = 146;
 const HAND_W = 116;
@@ -94,10 +105,25 @@ export const BattleBoardView: React.FC = () => {
     from: ZoneRef;
     targetSide: Side;
   } | null>(null);
+  const [pendingCircleDrop, setPendingCircleDrop] = useState<{
+    instanceId: string;
+    from: ZoneRef;
+    to:
+      | { side: Side; zone: 'v' }
+      | { side: Side; zone: 'r'; index: 0 | 1 | 2 | 3 | 4 };
+    x: number;
+    y: number;
+  } | null>(null);
 
   const handleHoverZoom = (card: CardDefinition | null, rect?: DOMRect) => {
     setHoverZoom(card && rect ? { card, rect } : null);
   };
+
+  useEffect(() => {
+    const clearDrag = () => clearActiveDragPayload();
+    window.addEventListener('dragend', clearDrag);
+    return () => window.removeEventListener('dragend', clearDrag);
+  }, []);
 
   const playerDeck = useMemo(
     () => decks.find((d) => d.id === selectedDeckId) ?? decks[0] ?? PRESET_DECKS[0],
@@ -151,6 +177,8 @@ export const BattleBoardView: React.FC = () => {
         setMenuTarget(null);
         setModal(null);
         setAttackSource(null);
+        setPendingDeckDrop(null);
+        setPendingCircleDrop(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -172,18 +200,14 @@ export const BattleBoardView: React.FC = () => {
 
   const parseDrag = (
     e: React.DragEvent
-  ): { instanceId: string; from: ZoneRef } | null => {
-    const raw = e.dataTransfer.getData(DRAG_DATA_MIME);
-    if (!raw) return null;
-    try {
-      return JSON.parse(raw);
-    } catch {
-      return null;
-    }
-  };
+  ): { instanceId: string; from: ZoneRef } | null => readDragPayload(e);
 
   const allowDrop = (e: React.DragEvent) => {
-    if (e.dataTransfer.types.includes(DRAG_DATA_MIME)) {
+    if (
+      getActiveDragPayload() !== null ||
+      e.dataTransfer.types.includes(DRAG_DATA_MIME) ||
+      e.dataTransfer.types.includes('text/plain')
+    ) {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
     }
@@ -202,21 +226,19 @@ export const BattleBoardView: React.FC = () => {
 
   const handleDropTo = (e: React.DragEvent, to: ZoneRef) => {
     e.preventDefault();
+    e.stopPropagation();
     const payload = parseDrag(e);
+    clearActiveDragPayload();
     if (!payload) return;
 
-    // Back-row -> Front-row Boost: dragging a back-row unit onto any same-side front-row unit rests booster & adds power
+    // Ignore no-op drop back onto the exact same circle
     if (
       payload.from.side === to.side &&
-      payload.from.zone === 'r' &&
-      payload.from.index !== undefined &&
-      payload.from.index >= 2 &&
-      (to.zone === 'v' ||
-        (to.zone === 'r' && to.index !== undefined && to.index <= 1))
+      payload.from.zone === to.zone &&
+      (to.zone !== 'r' ||
+        (payload.from.zone === 'r' && payload.from.index === to.index)) &&
+      (!('sub' in payload.from) || !payload.from.sub || payload.from.sub === 'main')
     ) {
-      const targetCircle: 'v' | 0 | 1 =
-        to.zone === 'v' ? 'v' : (to.index as 0 | 1);
-      battle.boostUnit(payload.from.side, payload.from.index, targetCircle);
       return;
     }
 
@@ -226,6 +248,7 @@ export const BattleBoardView: React.FC = () => {
       to.side !== 'shared' &&
       payload.from.side !== to.side &&
       (payload.from.zone === 'v' || payload.from.zone === 'r') &&
+      (!payload.from.sub || payload.from.sub === 'main') &&
       (to.zone === 'v' || to.zone === 'r')
     ) {
       const fromSide = payload.from.side;
@@ -282,6 +305,29 @@ export const BattleBoardView: React.FC = () => {
       return;
     }
 
+    // Drop onto a field V/R circle: if occupied -> show Swap / Overlay / Stack Under (/ Boost / Replace) popover!
+    if (to.side !== 'shared' && (to.zone === 'v' || to.zone === 'r')) {
+      const targetBoard = battle[to.side];
+      const targetSlot =
+        to.zone === 'v' ? targetBoard.vCircle : targetBoard.rCircles[to.index];
+      if (targetSlot.mainCard) {
+        const pos = getCircleCenter(to) ?? { cx: 960, cy: 484 };
+        setMenuTarget(null);
+        setPendingDeckDrop(null);
+        setPendingCircleDrop({
+          instanceId: payload.instanceId,
+          from: payload.from,
+          to:
+            to.zone === 'v'
+              ? { side: to.side, zone: 'v' }
+              : { side: to.side, zone: 'r', index: to.index },
+          x: Math.min(Math.max(pos.cx + 24, 30), 1920 - 270),
+          y: Math.min(Math.max(pos.cy - 80, 50), 1080 - 270),
+        });
+        return;
+      }
+    }
+
     battle.moveCard(payload.instanceId, payload.from, to);
   };
 
@@ -310,32 +356,32 @@ export const BattleBoardView: React.FC = () => {
     }
   };
 
-  // Symmetrical Zone Coordinates (+20% unified 118x164 bays, exact mirror about MID_Y = 484)
-  const pDmg = { x: 28, y: 516, w: 166, h: 366 };
-  const oDmg = mirrorRect(pDmg.x, pDmg.y, pDmg.w, pDmg.h);
-
-  const pOrder = { x: 212, y: 516, w: CARD_W, h: CARD_H };
+  // Exact Dear Days Symmetrical Zone Coordinates (maximized for 1920x1080, mirrored about MID_Y = 484)
+  const pOrder = { x: 228, y: 512, w: H_BAY_W, h: H_BAY_H };
   const oOrder = mirrorRect(pOrder.x, pOrder.y, pOrder.w, pOrder.h);
 
-  const pBind = { x: 212, y: 700, w: CARD_W, h: CARD_H };
+  const pDmg = { x: 228, y: 622, w: H_BAY_W, h: 294 };
+  const oDmg = mirrorRect(pDmg.x, pDmg.y, pDmg.w, pDmg.h);
+
+  const pBind = { x: 112, y: 622, w: BAY_W, h: BAY_H };
   const oBind = mirrorRect(pBind.x, pBind.y, pBind.w, pBind.h);
 
-  const pTrig = { x: 1502, y: 516, w: CARD_W, h: CARD_H };
+  const pTrig = { x: 1500, y: 512, w: H_BAY_W, h: H_BAY_H };
   const oTrig = mirrorRect(pTrig.x, pTrig.y, pTrig.w, pTrig.h);
 
-  const pEn = { x: 1502, y: 700, w: CARD_W, h: CARD_H };
+  const pEn = { x: 1658, y: 512, w: H_BAY_W, h: H_BAY_H };
   const oEn = mirrorRect(pEn.x, pEn.y, pEn.w, pEn.h);
 
-  const pDeck = { x: 1638, y: 516, w: CARD_W, h: CARD_H };
+  const pDeck = { x: 1542, y: 622, w: BAY_W, h: BAY_H };
   const oDeck = mirrorRect(pDeck.x, pDeck.y, pDeck.w, pDeck.h);
 
-  const pDrop = { x: 1638, y: 700, w: CARD_W, h: CARD_H };
-  const oDrop = mirrorRect(pDrop.x, pDrop.y, pDrop.w, pDrop.h);
-
-  const pRide = { x: 1774, y: 516, w: CARD_W, h: CARD_H };
+  const pRide = { x: 1658, y: 622, w: BAY_W, h: BAY_H };
   const oRide = mirrorRect(pRide.x, pRide.y, pRide.w, pRide.h);
 
-  const pToken = { x: 1774, y: 700, w: CARD_W, h: CARD_H };
+  const pDrop = { x: 1542, y: 774, w: BAY_W, h: BAY_H };
+  const oDrop = mirrorRect(pDrop.x, pDrop.y, pDrop.w, pDrop.h);
+
+  const pToken = { x: 1658, y: 774, w: BAY_W, h: BAY_H };
   const oToken = mirrorRect(pToken.x, pToken.y, pToken.w, pToken.h);
 
   // Dynamic frameless hand positioning centered on x = 960
@@ -411,6 +457,7 @@ export const BattleBoardView: React.FC = () => {
           top: pos.cy - layout.size / 2,
           width: layout.size,
           height: layout.size,
+          zIndex: 10,
         }}
         className={`group absolute flex items-center justify-center rounded-full transition-all ${
           canTarget ? 'ring-2 ring-[#E6E9EF] cursor-crosshair' : ''
@@ -517,7 +564,7 @@ export const BattleBoardView: React.FC = () => {
     ref: ZoneRef
   ): { x: number; y: number; w: number; h: number } => {
     if (ref.side === 'shared') {
-      return { x: 960 - 46, y: 484 - 64, w: 92, h: 128 };
+      return { x: 960 - 66, y: 484 - 47, w: 132, h: 94 };
     }
     const isOpp = ref.side === 'opponent';
     if (ref.zone === 'v' || ref.zone === 'r') {
@@ -531,7 +578,7 @@ export const BattleBoardView: React.FC = () => {
       case 'order':
         return pick(pOrder);
       case 'damage':
-        return pick({ x: pDmg.x + 6, y: pDmg.y + 6, w: 154, h: 112 });
+        return pick({ x: pDmg.x + 6, y: pDmg.y + 6, w: 136, h: 96 });
       case 'bind':
         return pick(pBind);
       case 'trigger':
@@ -570,9 +617,9 @@ export const BattleBoardView: React.FC = () => {
         />
         {dmg.slice(0, 7).map((c, idx) => {
           const def = cards[c.cardId];
-          const cardW = box.w - 12; // 154px horizontal span matching DamageBay inner well
-          const cardH = 112; // Exact 112px matching main well
-          const step = dmg.length > 6 ? 38 : 48; // 42px groove + 6px gap = 48px pitch
+          const cardW = box.w - 12; // 136px horizontal span matching DamageBay inner well
+          const cardH = 96; // Exact 96px matching main well
+          const step = dmg.length > 6 ? 31 : 37; // 33px groove + 4px gap = 37px pitch
           const cardTop = flipped
             ? box.y + box.h - 6 - cardH - idx * step
             : box.y + 6 + idx * step;
@@ -584,16 +631,13 @@ export const BattleBoardView: React.FC = () => {
               draggable
               onDragStart={(e) => {
                 e.stopPropagation();
-                handleHoverZoom(null);
-                e.dataTransfer.setData(
-                  DRAG_DATA_MIME,
-                  JSON.stringify({
-                    instanceId: c.instanceId,
-                    from: { side, zone: 'damage' },
-                  })
+                startCardDrag(
+                  e,
+                  { instanceId: c.instanceId, from: { side, zone: 'damage' } },
+                  () => handleHoverZoom(null)
                 );
-                e.dataTransfer.effectAllowed = 'move';
               }}
+              onDragEnd={clearActiveDragPayload}
               onClick={(e) => {
                 e.stopPropagation();
                 battle.toggleFaceDown(side, 'damage', c.instanceId);
@@ -634,7 +678,7 @@ export const BattleBoardView: React.FC = () => {
               }`}
             >
               {c.faceDown ? (
-                <div className="w-full h-full flex items-center justify-between px-[12px]">
+                <div className="w-full h-full flex items-center justify-between px-[12px] pointer-events-none">
                   <span className="font-display text-[11px] font-bold text-[#6E7480] tracking-[0.08em]">
                     VANGUARD
                   </span>
@@ -646,15 +690,16 @@ export const BattleBoardView: React.FC = () => {
                 <img
                   src={def.imageUrl}
                   alt={def.name}
+                  draggable={false}
                   style={{
                     width: cardH,
                     height: cardW,
                     transform: 'translate(-50%, -50%) rotate(90deg)',
                   }}
-                  className="absolute left-1/2 top-1/2 max-w-none object-cover pointer-events-none"
+                  className="absolute left-1/2 top-1/2 max-w-none object-cover pointer-events-none select-none"
                 />
               ) : (
-                <div className="relative w-full h-full p-[7px] flex flex-col justify-between">
+                <div className="relative w-full h-full p-[7px] flex flex-col justify-between pointer-events-none">
                   <div className="relative flex items-center justify-between">
                     <span className="font-display text-[10px] font-extrabold text-[#E6E9EF]">
                       G{def?.grade ?? 0}
@@ -680,8 +725,10 @@ export const BattleBoardView: React.FC = () => {
     const topCard = trig[trig.length - 1];
     const def = topCard ? cards[topCard.cardId] : undefined;
     const isFlashing = battle.triggerFlash?.side === side;
-    const cardX = box.x + Math.round((box.w - UNIT_W) / 2);
-    const cardY = box.y + Math.round((box.h - UNIT_H) / 2);
+    const cardW = box.w - 12; // 136 sideways inside 148x102 bay
+    const cardH = box.h - 8; // 94
+    const cardX = box.x + 6;
+    const cardY = box.y + 4;
     const barLeft = side === 'player' ? box.x - 72 : box.x + box.w + 8;
 
     return (
@@ -714,8 +761,9 @@ export const BattleBoardView: React.FC = () => {
                 instance={topCard}
                 def={def}
                 zoneRef={{ side, zone: 'trigger' }}
-                width={UNIT_W}
-                height={UNIT_H}
+                width={cardW}
+                height={cardH}
+                horizontal
                 stackCount={Math.max(0, trig.length - 1)}
                 onHover={(cid) => battle.setInspectCard(cid)}
                 onHoverZoom={handleHoverZoom}
@@ -731,7 +779,7 @@ export const BattleBoardView: React.FC = () => {
             <div
               style={{
                 left: barLeft,
-                top: box.y + 24,
+                top: box.y + 4,
                 width: 64,
                 zIndex: 36,
               }}
@@ -781,6 +829,7 @@ export const BattleBoardView: React.FC = () => {
         setMenuTarget(null);
         setAttackSource(null);
         setPendingDeckDrop(null);
+        setPendingCircleDrop(null);
       }}
       className="relative w-[1920px] h-[1080px] overflow-hidden select-none"
       style={{
@@ -808,19 +857,19 @@ export const BattleBoardView: React.FC = () => {
           <path d="M640 713 L640 729" />
           <path d="M960 718 L960 729" />
           <path d="M1280 713 L1280 729" />
-          <path d="M561 634 L430 634 L390 598 L330 598" />
-          <path d="M430 634 L390 782 L330 782" />
-          <path d="M1359 634 L1450 634 L1480 598 L1502 598" />
-          <path d="M1450 634 L1480 782 L1502 782" />
+          <path d="M561 634 L430 634 L390 563 L376 563" />
+          <path d="M430 634 L390 710 L376 710" />
+          <path d="M1359 634 L1450 634 L1480 563 L1500 563" />
+          <path d="M1450 634 L1480 694 L1542 694" />
           <path d="M1201 334 L1044 334" />
           <path d="M876 334 L719 334" />
           <path d="M1280 255 L1280 239" />
           <path d="M960 250 L960 239" />
           <path d="M640 255 L640 239" />
-          <path d="M1359 334 L1490 334 L1530 370 L1590 370" />
-          <path d="M1490 334 L1530 186 L1590 186" />
-          <path d="M561 334 L470 334 L440 370 L418 370" />
-          <path d="M470 334 L440 186 L418 186" />
+          <path d="M1359 334 L1490 334 L1530 405 L1544 405" />
+          <path d="M1490 334 L1530 258 L1544 258" />
+          <path d="M561 334 L470 334 L440 405 L420 405" />
+          <path d="M470 334 L440 274 L378 274" />
         </g>
         <g fill="#6E7480" opacity="0.5">
           <circle cx="561" cy="634" r="3" />
@@ -830,7 +879,7 @@ export const BattleBoardView: React.FC = () => {
         </g>
       </svg>
 
-      {/* Center Guardian Circle — flat side-by-side non-overlapping card spread */}
+      {/* Center Guardian Circle — sideways flat side-by-side non-overlapping card spread */}
       <div
         onDragOver={allowDrop}
         onDrop={(e) => handleDropTo(e, { side: 'shared', zone: 'g' })}
@@ -838,26 +887,26 @@ export const BattleBoardView: React.FC = () => {
           e.stopPropagation();
           setModal({ kind: 'pile', ref: { side: 'shared', zone: 'g' } });
         }}
-        style={{ left: 690, top: 484 - 68, width: 540, height: 136 }}
+        style={{ left: 690, top: 432, width: 540, height: 104 }}
         className="absolute flex items-center justify-center cursor-pointer z-20"
-        title="點擊檢視 / 清空 G 區（可拖拉防禦卡至此，最多並排攤開）"
+        title="點擊檢視 / 清空 G 區（可拖拉防禦卡至此，卡牌打橫並排攤開）"
       >
-        <CircleG size={104} />
+        <CircleG size={100} />
         {battle.guardianZone.length > 0 &&
           (() => {
             const gCards = battle.guardianZone;
-            const gW = 92;
-            const gH = 128;
+            const gW = 132;
+            const gH = 94;
             const gStep =
-              gCards.length <= 4
-                ? 104
-                : Math.max(66, Math.floor(440 / gCards.length));
+              gCards.length <= 3
+                ? 142
+                : Math.max(76, Math.floor((520 - gW) / (gCards.length - 1)));
             const totalW = (gCards.length - 1) * gStep + gW;
             const startX = Math.round((540 - totalW) / 2);
             return gCards.map((gc, idx) => (
               <div
                 key={gc.instanceId}
-                style={{ left: startX + idx * gStep, top: 4, zIndex: 22 + idx }}
+                style={{ left: startX + idx * gStep, top: 5, zIndex: 22 + idx }}
                 className="absolute"
               >
                 <BoardCard
@@ -866,6 +915,7 @@ export const BattleBoardView: React.FC = () => {
                   zoneRef={{ side: 'shared', zone: 'g' }}
                   width={gW}
                   height={gH}
+                  horizontal
                   onHover={(cid) => battle.setInspectCard(cid)}
                   onHoverZoom={handleHoverZoom}
                   onClick={(e) => {
@@ -889,7 +939,7 @@ export const BattleBoardView: React.FC = () => {
             handleHoverZoom(null);
             battle.endAttack();
           }}
-          style={{ left: 1250, top: 460, zIndex: 45 }}
+          style={{ left: 1246, top: 462, zIndex: 45 }}
           className="absolute flex items-center gap-[7px] px-[16px] py-[10px] rounded-[7px] bg-[#E6E9EF] hover:bg-white border-2 border-white text-[#111214] font-display text-[14px] font-black tracking-wide shadow-[0_8px_24px_rgba(0,0,0,0.85)] cursor-pointer transition-transform active:scale-95"
           title="清除目前攻擊顯示力量並將中央防禦區卡牌移至雙方棄牌區"
         >
@@ -942,13 +992,13 @@ export const BattleBoardView: React.FC = () => {
                 draggable
                 onDragStart={(e) => {
                   e.stopPropagation();
-                  handleHoverZoom(null);
-                  e.dataTransfer.setData(
-                    DRAG_DATA_MIME,
-                    JSON.stringify({ instanceId: top.instanceId, from: { side, zone: 'order' } })
+                  startCardDrag(
+                    e,
+                    { instanceId: top.instanceId, from: { side, zone: 'order' } },
+                    () => handleHoverZoom(null)
                   );
-                  e.dataTransfer.effectAllowed = 'move';
                 }}
+                onDragEnd={clearActiveDragPayload}
                 onMouseEnter={(e) => {
                   battle.setInspectCard(top.cardId);
                   if (def) handleHoverZoom(def, e.currentTarget.getBoundingClientRect());
@@ -1020,13 +1070,13 @@ export const BattleBoardView: React.FC = () => {
                     return;
                   }
                   e.stopPropagation();
-                  handleHoverZoom(null);
-                  e.dataTransfer.setData(
-                    DRAG_DATA_MIME,
-                    JSON.stringify({ instanceId: top.instanceId, from: { side, zone: 'bind' } })
+                  startCardDrag(
+                    e,
+                    { instanceId: top.instanceId, from: { side, zone: 'bind' } },
+                    () => handleHoverZoom(null)
                   );
-                  e.dataTransfer.effectAllowed = 'move';
                 }}
+                onDragEnd={clearActiveDragPayload}
                 onMouseEnter={(e) => {
                   if (!isHidden) {
                     battle.setInspectCard(top.cardId);
@@ -1096,16 +1146,13 @@ export const BattleBoardView: React.FC = () => {
           onDragStart={(e) => {
             const top = battle.player.deck[0];
             if (!top) return;
-            handleHoverZoom(null);
-            e.dataTransfer.setData(
-              DRAG_DATA_MIME,
-              JSON.stringify({
-                instanceId: top.instanceId,
-                from: { side: 'player', zone: 'deck' },
-              })
+            startCardDrag(
+              e,
+              { instanceId: top.instanceId, from: { side: 'player', zone: 'deck' } },
+              () => handleHoverZoom(null)
             );
-            e.dataTransfer.effectAllowed = 'move';
           }}
+          onDragEnd={clearActiveDragPayload}
           onClick={() => setModal({ kind: 'deck', side: 'player' })}
         />
       </div>
@@ -1126,16 +1173,13 @@ export const BattleBoardView: React.FC = () => {
           onDragStart={(e) => {
             const top = battle.opponent.deck[0];
             if (!top) return;
-            handleHoverZoom(null);
-            e.dataTransfer.setData(
-              DRAG_DATA_MIME,
-              JSON.stringify({
-                instanceId: top.instanceId,
-                from: { side: 'opponent', zone: 'deck' },
-              })
+            startCardDrag(
+              e,
+              { instanceId: top.instanceId, from: { side: 'opponent', zone: 'deck' } },
+              () => handleHoverZoom(null)
             );
-            e.dataTransfer.effectAllowed = 'move';
           }}
+          onDragEnd={clearActiveDragPayload}
           onClick={() => setModal({ kind: 'deck', side: 'opponent' })}
         />
       </div>
@@ -1214,16 +1258,13 @@ export const BattleBoardView: React.FC = () => {
             const top =
               battle.player.dropZone[battle.player.dropZone.length - 1];
             if (!top) return;
-            handleHoverZoom(null);
-            e.dataTransfer.setData(
-              DRAG_DATA_MIME,
-              JSON.stringify({
-                instanceId: top.instanceId,
-                from: { side: 'player', zone: 'drop' },
-              })
+            startCardDrag(
+              e,
+              { instanceId: top.instanceId, from: { side: 'player', zone: 'drop' } },
+              () => handleHoverZoom(null)
             );
-            e.dataTransfer.effectAllowed = 'move';
           }}
+          onDragEnd={clearActiveDragPayload}
           onMouseEnter={(e) => {
             const top =
               battle.player.dropZone[battle.player.dropZone.length - 1];
@@ -1268,16 +1309,13 @@ export const BattleBoardView: React.FC = () => {
             const top =
               battle.opponent.dropZone[battle.opponent.dropZone.length - 1];
             if (!top) return;
-            handleHoverZoom(null);
-            e.dataTransfer.setData(
-              DRAG_DATA_MIME,
-              JSON.stringify({
-                instanceId: top.instanceId,
-                from: { side: 'opponent', zone: 'drop' },
-              })
+            startCardDrag(
+              e,
+              { instanceId: top.instanceId, from: { side: 'opponent', zone: 'drop' } },
+              () => handleHoverZoom(null)
             );
-            e.dataTransfer.effectAllowed = 'move';
           }}
+          onDragEnd={clearActiveDragPayload}
           onMouseEnter={(e) => {
             const top =
               battle.opponent.dropZone[battle.opponent.dropZone.length - 1];
@@ -1442,10 +1480,10 @@ export const BattleBoardView: React.FC = () => {
         </div>
       )}
 
-      {/* Top-Left Minimal Turn / Phase Bar (+20%) */}
+      {/* Top-Left Minimal Turn / Phase Bar */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="absolute left-[20px] top-[10px] z-30 flex items-center gap-[8px] px-[12px] py-[7px] rounded-[7px] bg-[#1A1C21]/95 border border-[#6E7480]/55 shadow-[0_6px_16px_rgba(0,0,0,0.6)]"
+        className="absolute left-[16px] top-[6px] z-30 flex items-center gap-[8px] px-[12px] py-[5px] rounded-[7px] bg-[#1A1C21]/95 border border-[#6E7480]/55 shadow-[0_6px_16px_rgba(0,0,0,0.6)]"
       >
         <button
           onClick={() => {
@@ -1502,7 +1540,13 @@ export const BattleBoardView: React.FC = () => {
         >
           NEXT →
         </button>
+      </div>
 
+      {/* Top-Right Minimal Tool Bar (framed clear of opponent hand) */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="absolute right-[16px] top-[6px] z-30 flex items-center gap-[8px] px-[10px] py-[5px] rounded-[7px] bg-[#1A1C21]/95 border border-[#6E7480]/55 shadow-[0_6px_16px_rgba(0,0,0,0.6)]"
+      >
         <button
           onClick={() => battle.toggleInspector()}
           className={`flex items-center gap-[4px] px-[9px] py-[4px] rounded-[5px] border text-[13px] font-bold cursor-pointer ${
@@ -1754,6 +1798,131 @@ export const BattleBoardView: React.FC = () => {
         );
       })()}
 
+      {/* Occupied Circle Drop Action Popover (Swap / Overlay / Stack Under / Boost / Replace) */}
+      {pendingCircleDrop && (() => {
+        const { instanceId, from, to, x, y } = pendingCircleDrop;
+        const isSameSideFieldMain =
+          from.side === to.side &&
+          (from.zone === 'v' || from.zone === 'r') &&
+          (!('sub' in from) || !from.sub || from.sub === 'main');
+        const isBackToFrontBoost =
+          isSameSideFieldMain &&
+          from.zone === 'r' &&
+          from.index >= 2 &&
+          (to.zone === 'v' || (to.zone === 'r' && to.index <= 1));
+        const targetLabel = to.zone === 'v' ? 'V 圓環' : `R#${to.index + 1}`;
+        return (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ left: x, top: y, zIndex: 75 }}
+            className="absolute w-[238px] rounded-[8px] vg-bevel-outer p-[5px] shadow-[0_18px_42px_rgba(0,0,0,0.92)]"
+          >
+            <div className="rounded-[5px] bg-[#16181D] border border-[#6E7480] p-[9px] flex flex-col gap-[6px]">
+              <div className="text-[12px] font-extrabold text-[#E6E9EF] px-[2px] pb-[4px] border-b border-[#2D3139]">
+                拖放至 {targetLabel}（已有單位）
+              </div>
+              {isSameSideFieldMain ? (
+                <>
+                  {isBackToFrontBoost && (
+                    <button
+                      onClick={() => {
+                        const targetCircle: 'v' | 0 | 1 =
+                          to.zone === 'v' ? 'v' : (to.index as 0 | 1);
+                        battle.boostUnit(
+                          from.side as Side,
+                          (from as { index: 0 | 1 | 2 | 3 | 4 }).index,
+                          targetCircle
+                        );
+                        setPendingCircleDrop(null);
+                      }}
+                      className="w-full py-[6px] px-[9px] rounded bg-[#E6E9EF] text-[#111214] text-[12px] font-black text-left cursor-pointer hover:bg-white"
+                    >
+                      ⚡ 支援 (Boost)
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      battle.swapWithCircle(instanceId, from, to);
+                      setPendingCircleDrop(null);
+                    }}
+                    className="w-full py-[6px] px-[9px] rounded bg-[#2A2D34] border border-[#9AA1AE] text-white text-[12px] font-bold text-left cursor-pointer hover:border-white"
+                  >
+                    ⇄ 交換位置
+                  </button>
+                  <button
+                    onClick={() => {
+                      battle.moveCard(instanceId, from, to, { asOverlay: true });
+                      setPendingCircleDrop(null);
+                    }}
+                    className="w-full py-[6px] px-[9px] rounded bg-[#22252D] border border-[#6E7480] text-[#E6E9EF] text-[12px] font-bold text-left cursor-pointer hover:border-white"
+                  >
+                    ⬆ 重疊在上方（舊卡變疊底／魂）
+                  </button>
+                  <button
+                    onClick={() => {
+                      battle.moveCard(instanceId, from, to, { asStackUnder: true });
+                      setPendingCircleDrop(null);
+                    }}
+                    className="w-full py-[6px] px-[9px] rounded bg-[#22252D] border border-[#525866] text-[#D4D8DF] text-[12px] font-bold text-left cursor-pointer hover:border-white"
+                  >
+                    ⬇ 疊底／入魂（墊在目標卡下面）
+                  </button>
+                </>
+              ) : (
+                <>
+                  {to.zone === 'r' && (
+                    <button
+                      onClick={() => {
+                        battle.moveCard(instanceId, from, to);
+                        setPendingCircleDrop(null);
+                      }}
+                      className="w-full py-[6px] px-[9px] rounded bg-[#E6E9EF] text-[#111214] text-[12px] font-black text-left cursor-pointer hover:bg-white"
+                    >
+                      ⟳ 替換上場（舊卡入棄牌）
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      battle.moveCard(instanceId, from, to, { asOverlay: true });
+                      setPendingCircleDrop(null);
+                    }}
+                    className="w-full py-[6px] px-[9px] rounded bg-[#2A2D34] border border-[#9AA1AE] text-white text-[12px] font-bold text-left cursor-pointer hover:border-white"
+                  >
+                    {to.zone === 'v'
+                      ? '⬆ 騎乘 / 重疊在上方（舊卡入魂）'
+                      : '⬆ 重疊在上方（舊卡變疊底）'}
+                  </button>
+                  <button
+                    onClick={() => {
+                      battle.moveCard(instanceId, from, to, { asStackUnder: true });
+                      setPendingCircleDrop(null);
+                    }}
+                    className="w-full py-[6px] px-[9px] rounded bg-[#22252D] border border-[#6E7480] text-[#E6E9EF] text-[12px] font-bold text-left cursor-pointer hover:border-white"
+                  >
+                    ⬇ 疊底／入魂（墊在目標卡下面）
+                  </button>
+                  <button
+                    onClick={() => {
+                      battle.swapWithCircle(instanceId, from, to);
+                      setPendingCircleDrop(null);
+                    }}
+                    className="w-full py-[6px] px-[9px] rounded bg-[#22252D] border border-[#525866] text-[#D4D8DF] text-[12px] font-bold text-left cursor-pointer hover:border-white"
+                  >
+                    ⇄ 交換位置（舊卡退回來源區）
+                  </button>
+                </>
+              )}
+              <button
+                onClick={() => setPendingCircleDrop(null)}
+                className="w-full py-[5px] px-[9px] rounded bg-[#14161A] text-[#8B929E] text-[11px] font-bold text-left cursor-pointer hover:text-white"
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Context Menu */}
       <ContextMenu
         target={menuTarget}
@@ -1777,7 +1946,11 @@ export const BattleBoardView: React.FC = () => {
 
       {/* Zone Modal */}
       <ZoneModal modal={modal} onClose={() => setModal(null)} />
-      <CardHoverZoom target={hoverZoom} />
+      <CardHoverZoom
+        target={
+          pendingCircleDrop || pendingDeckDrop || menuTarget ? null : hoverZoom
+        }
+      />
     </div>
   );
 };

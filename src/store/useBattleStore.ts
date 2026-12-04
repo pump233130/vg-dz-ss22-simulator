@@ -87,6 +87,7 @@ export interface MoveCardOptions {
   position?: 'top' | 'bottom';
   faceDown?: boolean;
   asStackUnder?: boolean;
+  asOverlay?: boolean;
   asArms?: 'left' | 'right';
 }
 
@@ -129,6 +130,13 @@ interface BattleState extends BattleSnapshot {
     from: ZoneRef,
     to: ZoneRef,
     opts?: MoveCardOptions
+  ) => void;
+  swapWithCircle: (
+    instanceId: string,
+    from: ZoneRef,
+    to:
+      | { side: Side; zone: 'v' }
+      | { side: Side; zone: 'r'; index: 0 | 1 | 2 | 3 | 4 }
   ) => void;
   drawCard: (side: Side, count?: number) => void;
   mulligan: (side: Side, instanceIds: string[]) => void;
@@ -469,7 +477,11 @@ const insertIntoZone = (
       r.mainCard.powerMod = 0;
       r.mainCard.critMod = 0;
       if (!isTokenCard(r.mainCard.cardId, catalog)) {
-        board.dropZone.push(r.mainCard);
+        if (opts?.asOverlay) {
+          r.stackUnder.push(r.mainCard);
+        } else {
+          board.dropZone.push(r.mainCard);
+        }
       }
     }
     card.faceDown = false;
@@ -724,6 +736,124 @@ export const useBattleStore = create<BattleState>((set, get) => {
         faceDown: card.faceDown,
       },
       logs: addLog(state.logs, `移動「${cardName}」→ ${destDesc}`),
+    });
+    syncNow();
+  },
+
+  swapWithCircle: (instanceId, from, to) => {
+    const state = get();
+    const isSameCircle =
+      from.side === to.side &&
+      from.zone === to.zone &&
+      (from.zone === 'v' ||
+        (from.zone === 'r' && to.zone === 'r' && from.index === to.index)) &&
+      (!('sub' in from) || !from.sub || from.sub === 'main');
+    if (isSameCircle) return;
+
+    const history = pushHistory(state);
+    const snap = cloneSnapshot(state);
+    const toBoard = snap[to.side];
+    const toSlot =
+      to.zone === 'v' ? toBoard.vCircle : toBoard.rCircles[to.index];
+    const targetCard = toSlot.mainCard;
+
+    if (!targetCard) {
+      const card = removeFromZone(snap, from, instanceId);
+      if (!card) return;
+      insertIntoZone(snap, to, card, state.cardsCatalog);
+      const cardName = state.cardsCatalog[card.cardId]?.name ?? card.cardId;
+      sfx.place();
+      set({
+        ...snap,
+        history,
+        lastMove: {
+          id: Date.now() + uidCounter++,
+          cardId: card.cardId,
+          from,
+          to,
+          faceDown: card.faceDown,
+        },
+        logs: addLog(state.logs, `移動「${cardName}」→ ${sideLabel(to.side)} ${to.zone.toUpperCase()}`),
+      });
+      syncNow();
+      return;
+    }
+
+    if (
+      from.side !== 'shared' &&
+      (from.zone === 'v' || from.zone === 'r') &&
+      (!from.sub || from.sub === 'main')
+    ) {
+      const fromBoard = snap[from.side];
+      const fromSlot =
+        from.zone === 'v' ? fromBoard.vCircle : fromBoard.rCircles[from.index];
+      const fromCard = fromSlot.mainCard;
+      if (!fromCard) return;
+
+      fromSlot.mainCard = targetCard;
+      toSlot.mainCard = fromCard;
+
+      // Preserve OverDress stacks when swapping two R circles
+      if (from.zone === 'r' && to.zone === 'r') {
+        const tmpUnder = fromBoard.rCircles[from.index].stackUnder;
+        fromBoard.rCircles[from.index].stackUnder = toBoard.rCircles[to.index].stackUnder;
+        toBoard.rCircles[to.index].stackUnder = tmpUnder;
+      }
+
+      const fromName = state.cardsCatalog[fromCard.cardId]?.name ?? fromCard.cardId;
+      const toName = state.cardsCatalog[targetCard.cardId]?.name ?? targetCard.cardId;
+      sfx.place();
+      set({
+        ...snap,
+        history,
+        lastMove: {
+          id: Date.now() + uidCounter++,
+          cardId: fromCard.cardId,
+          from,
+          to,
+          faceDown: false,
+        },
+        logs: addLog(state.logs, `交換位置：「${fromName}」⇄「${toName}」`),
+      });
+      syncNow();
+      return;
+    }
+
+    // Non-field zone (or soul/under stack) <-> occupied field circle
+    const sourceCard = removeFromZone(snap, from, instanceId);
+    if (!sourceCard) return;
+
+    const oldTarget = { ...targetCard };
+    oldTarget.rested = false;
+    oldTarget.locked = false;
+    oldTarget.powerMod = 0;
+    oldTarget.critMod = 0;
+    oldTarget.faceDown = false;
+
+    sourceCard.faceDown = false;
+    toSlot.mainCard = sourceCard;
+
+    const returnOpts: MoveCardOptions | undefined =
+      (from.zone === 'v' && from.sub === 'soul') ||
+      (from.zone === 'r' && from.sub === 'under')
+        ? { asStackUnder: true }
+        : undefined;
+    insertIntoZone(snap, from, oldTarget, state.cardsCatalog, returnOpts);
+
+    const srcName = state.cardsCatalog[sourceCard.cardId]?.name ?? sourceCard.cardId;
+    const tgtName = state.cardsCatalog[oldTarget.cardId]?.name ?? oldTarget.cardId;
+    sfx.place();
+    set({
+      ...snap,
+      history,
+      lastMove: {
+        id: Date.now() + uidCounter++,
+        cardId: sourceCard.cardId,
+        from,
+        to,
+        faceDown: false,
+      },
+      logs: addLog(state.logs, `交換上場：「${srcName}」⇄「${tgtName}」`),
     });
     syncNow();
   },

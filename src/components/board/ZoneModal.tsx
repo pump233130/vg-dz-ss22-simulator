@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, Shuffle, Eye, Layers, Sparkles, GripVertical } from 'lucide-react';
 import { CardInstance } from '../../types/vg';
 import { Side, useBattleStore, ZoneRef } from '../../store/useBattleStore';
-import { DRAG_DATA_MIME } from './BoardCard';
+import { clearActiveDragPayload, startCardDrag } from './BoardCard';
 import { CardHoverZoom, HoverZoomTarget } from '../ui/CardHoverZoom';
 
 export type ModalKind =
@@ -55,13 +55,13 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
         key={card.instanceId}
         draggable
         onDragStart={(e) => {
-          setHoverZoom(null);
-          e.dataTransfer.setData(
-            DRAG_DATA_MIME,
-            JSON.stringify({ instanceId: card.instanceId, from: effectiveFrom })
+          startCardDrag(
+            e,
+            { instanceId: card.instanceId, from: effectiveFrom },
+            () => setHoverZoom(null)
           );
-          e.dataTransfer.effectAllowed = 'move';
         }}
+        onDragEnd={clearActiveDragPayload}
         className="p-[10px] rounded-[6px] bg-[#181A1F] border border-[#454B57] hover:border-[#8B929E] flex items-center justify-between gap-[12px] cursor-grab active:cursor-grabbing"
       >
         <div
@@ -82,6 +82,7 @@ export const ZoneModal: React.FC<ZoneModalProps> = ({ modal, onClose }) => {
             <img
               src={def.imageUrl}
               alt={def.name}
+              draggable={false}
               className="w-[54px] h-[78px] rounded-[4px] object-cover border border-[#6E7480] shrink-0"
             />
           ) : (

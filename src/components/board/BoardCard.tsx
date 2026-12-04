@@ -1,5 +1,4 @@
 import React from 'react';
-import { motion } from 'framer-motion';
 import { Lock, RotateCcw } from 'lucide-react';
 import { CardDefinition, CardInstance } from '../../types/vg';
 import { ZoneRef } from '../../store/useBattleStore';
@@ -10,6 +9,7 @@ interface BoardCardProps {
   zoneRef: ZoneRef;
   width?: number;
   height?: number;
+  horizontal?: boolean;
   stackCount?: number;
   armsLeft?: CardInstance | null;
   armsRight?: CardInstance | null;
@@ -32,12 +32,63 @@ interface BoardCardProps {
 
 export const DRAG_DATA_MIME = 'application/x-vg-card';
 
+export interface DragPayload {
+  instanceId: string;
+  from: ZoneRef;
+}
+
+let activeDragPayload: DragPayload | null = null;
+
+export const getActiveDragPayload = (): DragPayload | null => activeDragPayload;
+
+export const clearActiveDragPayload = () => {
+  activeDragPayload = null;
+};
+
+export const startCardDrag = (
+  e: React.DragEvent,
+  payload: DragPayload,
+  onHideHover?: () => void
+) => {
+  activeDragPayload = payload;
+  const json = JSON.stringify(payload);
+  try {
+    e.dataTransfer.setData(DRAG_DATA_MIME, json);
+    e.dataTransfer.setData('text/plain', json);
+  } catch {
+    // Fallback handled by activeDragPayload
+  }
+  e.dataTransfer.effectAllowed = 'move';
+  // Defer any React state clear (like hover zoom) until next frame so Chromium doesn't abort dragstart
+  if (onHideHover) {
+    requestAnimationFrame(() => onHideHover());
+  }
+};
+
+export const readDragPayload = (e: React.DragEvent): DragPayload | null => {
+  try {
+    const raw =
+      e.dataTransfer.getData(DRAG_DATA_MIME) ||
+      e.dataTransfer.getData('text/plain');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.instanceId && parsed.from) {
+        return parsed as DragPayload;
+      }
+    }
+  } catch {
+    // Ignore parse failures and fall back to module state
+  }
+  return activeDragPayload;
+};
+
 export const BoardCard: React.FC<BoardCardProps> = ({
   instance,
   def,
   zoneRef,
   width = 104,
   height = 146,
+  horizontal = false,
   stackCount = 0,
   armsLeft,
   armsRight,
@@ -64,15 +115,6 @@ export const BoardCard: React.FC<BoardCardProps> = ({
   const totalCrit = Math.max(0, baseCrit + instance.critMod);
   const isBuffed = instance.powerMod !== 0;
 
-  const handleDragStart = (e: React.DragEvent) => {
-    onHoverZoom?.(null);
-    e.dataTransfer.setData(
-      DRAG_DATA_MIME,
-      JSON.stringify({ instanceId: instance.instanceId, from: zoneRef })
-    );
-    e.dataTransfer.effectAllowed = 'move';
-  };
-
   const stackEdges = Math.min(3, stackCount);
   const showStatPill =
     !instance.faceDown &&
@@ -82,10 +124,113 @@ export const BoardCard: React.FC<BoardCardProps> = ({
       personaActive ||
       (totalCrit !== 1 && baseCrit > 0));
 
+  const cardFaceContent = (
+    <>
+      {instance.faceDown || instance.locked ? (
+        <div className="w-full h-full flex flex-col items-center justify-center p-[6px] gap-[4px]">
+          <div className="w-[74%] h-[78%] rounded-[4px] border border-[#3E434D] flex flex-col items-center justify-center gap-[4px]">
+            {instance.locked ? (
+              <>
+                <Lock className="w-[18px] h-[18px] text-[#D4D8DF]" />
+                <span className="font-display text-[10px] font-bold text-[#D4D8DF] tracking-[0.06em]">
+                  LOCK
+                </span>
+              </>
+            ) : (
+              <span className="font-display text-[10px] font-bold text-[#6E7480] tracking-[0.08em]">
+                VANGUARD
+              </span>
+            )}
+          </div>
+        </div>
+      ) : def?.imageUrl ? (
+        <img
+          src={def.imageUrl}
+          alt={def.name}
+          draggable={false}
+          style={
+            horizontal
+              ? {
+                  width: height,
+                  height: width,
+                  transform: 'translate(-50%, -50%) rotate(90deg)',
+                }
+              : undefined
+          }
+          className={
+            horizontal
+              ? 'absolute left-1/2 top-1/2 max-w-none object-cover pointer-events-none select-none'
+              : 'w-full h-full object-cover pointer-events-none select-none'
+          }
+        />
+      ) : (
+        <div
+          style={
+            horizontal
+              ? {
+                  width: height,
+                  height: width,
+                  transform: 'translate(-50%, -50%) rotate(90deg)',
+                }
+              : undefined
+          }
+          className={
+            horizontal
+              ? 'absolute left-1/2 top-1/2'
+              : 'relative w-full h-full'
+          }
+        >
+          <div className="relative flex items-center justify-between px-[7px] pt-[5px]">
+            <span className="font-display text-[12px] font-extrabold text-[#E6E9EF] drop-shadow">
+              G{def?.grade ?? 0}
+            </span>
+            {def?.isSentinel && (
+              <span className="px-[4px] py-[1px] rounded bg-[#D4D8DF] text-[#111214] font-display text-[9px] font-bold">
+                PG
+              </span>
+            )}
+            {def?.isToken && (
+              <span className="px-[4px] py-[1px] rounded bg-[#2B2F37] border border-[#8B929E] text-[#D4D8DF] font-display text-[9px] font-bold">
+                TOK
+              </span>
+            )}
+            {def?.triggerType && def.triggerType !== 'none' && (
+              <span className="px-[4px] py-[1px] rounded bg-[#1E2025] border border-[#9AA1AE] text-[#E6E9EF] font-display text-[9px] font-bold uppercase">
+                {def.triggerType.slice(0, 4)}
+              </span>
+            )}
+          </div>
+
+          <div className="relative px-[7px] pt-[4px] text-[11px] font-medium leading-[1.22] text-[#E6E9EF] line-clamp-3 drop-shadow">
+            {def?.name ?? instance.cardId}
+          </div>
+
+          <div className="absolute inset-x-0 bottom-0 h-[28px] bg-[#0D0F13]/92 px-[7px] flex items-center justify-between border-t border-[#3E434D]/60">
+            <span className="font-display text-[13px] font-extrabold text-[#D4D8DF]">
+              {totalPower}
+            </span>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div
+      draggable={!instance.locked}
+      onDragStart={(e) => {
+        e.stopPropagation();
+        startCardDrag(
+          e,
+          { instanceId: instance.instanceId, from: zoneRef },
+          () => onHoverZoom?.(null)
+        );
+      }}
+      onDragEnd={clearActiveDragPayload}
       style={{ width, height }}
-      className={`relative shrink-0 select-none ${className}`}
+      className={`relative shrink-0 select-none ${
+        instance.locked ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+      } ${className}`}
       onMouseEnter={(e) => {
         onHover?.(instance.cardId);
         if (!instance.faceDown && !instance.locked && def) {
@@ -97,17 +242,12 @@ export const BoardCard: React.FC<BoardCardProps> = ({
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
     >
-      {/* Rotatable Physical Card & Stack Wrapper */}
-      <motion.div
-        layout
-        initial={{ scale: 0.92, opacity: 0.6 }}
-        animate={{
-          scale: 1,
-          opacity: 1,
-          rotate: instance.rested ? 90 : 0,
+      {/* Rotatable Physical Card & Stack Wrapper (CSS transform instead of framer-motion layout so HTML5 drag never aborts) */}
+      <div
+        style={{
+          transform: instance.rested && !horizontal ? 'rotate(90deg)' : 'rotate(0deg)',
         }}
-        transition={{ type: 'spring', stiffness: 360, damping: 26 }}
-        className="relative w-full h-full"
+        className="relative w-full h-full transition-transform duration-200 ease-out pointer-events-none"
       >
         {/* Physical Stacked Card Edges Underneath (Soul / X-overDress) */}
         {Array.from({ length: stackEdges }).map((_, i) => {
@@ -124,15 +264,13 @@ export const BoardCard: React.FC<BoardCardProps> = ({
         })}
 
         <div
-          draggable
-          onDragStart={handleDragStart}
           style={{
             background:
               instance.faceDown || instance.locked
                 ? 'linear-gradient(155deg, #252830 0%, #121418 100%)'
                 : 'linear-gradient(155deg, #323640 0%, #191B20 100%)',
           }}
-          className={`relative w-full h-full rounded-[6px] overflow-hidden cursor-grab active:cursor-grabbing transition-shadow ${
+          className={`relative w-full h-full rounded-[6px] overflow-hidden transition-shadow ${
             isAttacking || isAttackSource
               ? 'border-2 border-white shadow-[0_0_20px_rgba(255,255,255,0.55)]'
               : isAttackTarget
@@ -142,65 +280,9 @@ export const BoardCard: React.FC<BoardCardProps> = ({
               : 'border-[1.5px] border-[#7A818E] hover:border-[#E6E9EF]'
           }`}
         >
-          {instance.faceDown || instance.locked ? (
-            <div className="w-full h-full flex flex-col items-center justify-center p-[6px] gap-[4px]">
-              <div className="w-[74%] h-[78%] rounded-[4px] border border-[#3E434D] flex flex-col items-center justify-center gap-[4px]">
-                {instance.locked ? (
-                  <>
-                    <Lock className="w-[18px] h-[18px] text-[#D4D8DF]" />
-                    <span className="font-display text-[10px] font-bold text-[#D4D8DF] tracking-[0.06em]">
-                      LOCK
-                    </span>
-                  </>
-                ) : (
-                  <span className="font-display text-[10px] font-bold text-[#6E7480] tracking-[0.08em]">
-                    VANGUARD
-                  </span>
-                )}
-              </div>
-            </div>
-          ) : def?.imageUrl ? (
-            <img
-              src={def.imageUrl}
-              alt={def.name}
-              className="w-full h-full object-cover pointer-events-none"
-            />
-          ) : (
-            <>
-              <div className="relative flex items-center justify-between px-[7px] pt-[5px]">
-                <span className="font-display text-[12px] font-extrabold text-[#E6E9EF] drop-shadow">
-                  G{def?.grade ?? 0}
-                </span>
-                {def?.isSentinel && (
-                  <span className="px-[4px] py-[1px] rounded bg-[#D4D8DF] text-[#111214] font-display text-[9px] font-bold">
-                    PG
-                  </span>
-                )}
-                {def?.isToken && (
-                  <span className="px-[4px] py-[1px] rounded bg-[#2B2F37] border border-[#8B929E] text-[#D4D8DF] font-display text-[9px] font-bold">
-                    TOK
-                  </span>
-                )}
-                {def?.triggerType && def.triggerType !== 'none' && (
-                  <span className="px-[4px] py-[1px] rounded bg-[#1E2025] border border-[#9AA1AE] text-[#E6E9EF] font-display text-[9px] font-bold uppercase">
-                    {def.triggerType.slice(0, 4)}
-                  </span>
-                )}
-              </div>
-
-              <div className="relative px-[7px] pt-[4px] text-[11px] font-medium leading-[1.22] text-[#E6E9EF] line-clamp-3 drop-shadow">
-                {def?.name ?? instance.cardId}
-              </div>
-
-              <div className="absolute inset-x-0 bottom-0 h-[28px] bg-[#0D0F13]/92 px-[7px] flex items-center justify-between border-t border-[#3E434D]/60">
-                <span className="font-display text-[13px] font-extrabold text-[#D4D8DF]">
-                  {totalPower}
-                </span>
-              </div>
-            </>
-          )}
+          {cardFaceContent}
         </div>
-      </motion.div>
+      </div>
 
       {/* UPRIGHT Overlays (never rotate 90deg when rested) */}
       {instance.rested && !instance.locked && onStand && (

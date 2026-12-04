@@ -51,6 +51,7 @@ interface ZoneBayProps {
   cardVisual?: ZoneCardVisual | null;
   draggable?: boolean;
   onDragStart?: (e: React.DragEvent) => void;
+  onDragEnd?: (e: React.DragEvent) => void;
   onMouseEnter?: (e: React.MouseEvent) => void;
   onMouseLeave?: () => void;
   onClick?: () => void;
@@ -68,17 +69,20 @@ export const ZoneBay: React.FC<ZoneBayProps> = ({
   cardVisual,
   draggable = false,
   onDragStart,
+  onDragEnd,
   onMouseEnter,
   onMouseLeave,
   onClick,
 }) => {
   const hasStack = Boolean(cardVisual && cardVisual.stackDepth > 0);
   const stackLayers = hasStack ? Math.min(3, Math.max(0, cardVisual!.stackDepth - 1)) : 0;
+  const isHorizontal = width > height;
 
   return (
     <div
       draggable={draggable}
       onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       onClick={onClick}
@@ -136,7 +140,21 @@ export const ZoneBay: React.FC<ZoneBayProps> = ({
                 <img
                   src={cardVisual.card.imageUrl}
                   alt={cardVisual.card.name}
-                  className="w-full h-full object-cover"
+                  draggable={false}
+                  style={
+                    isHorizontal
+                      ? {
+                          width: Math.max(40, height - 14),
+                          height: Math.max(40, width - 14),
+                          transform: 'translate(-50%, -50%) rotate(90deg)',
+                        }
+                      : undefined
+                  }
+                  className={
+                    isHorizontal
+                      ? 'absolute left-1/2 top-1/2 max-w-none object-cover pointer-events-none select-none'
+                      : 'w-full h-full object-cover pointer-events-none select-none'
+                  }
                 />
               ) : (
                 <div className="relative w-full h-full p-[6px] flex flex-col justify-between">
@@ -201,20 +219,20 @@ export const DamageBay: React.FC<DamageBayProps> = ({
   flipped = false,
   onClick,
 }) => {
-  // 1 main bay (112px) + 5 stepped grooves (42px + 6px gap = 48px pitch) = 6 aligned slots
+  // 1 main bay (96px) + 5 stepped grooves (33px + 4px gap = 37px pitch) = 6 aligned slots inside 294px height
   const groovesList = Array.from({ length: 5 });
 
   const mainWell = (
-    <div className="relative w-full h-[112px] rounded-[4px] vg-recessed-well shrink-0 select-none">
+    <div className="relative w-full h-[96px] rounded-[4px] vg-recessed-well shrink-0 select-none">
       <div
         className={`absolute inset-x-[8px] flex items-center justify-between ${
-          flipped ? 'top-[8px]' : 'bottom-[8px]'
+          flipped ? 'top-[7px]' : 'bottom-[7px]'
         }`}
       >
         <span className="font-display text-[10px] font-bold tracking-[0.04em] text-[#8B929E]">
           DAMAGE ZONE
         </span>
-        <span className="font-display text-[15px] font-extrabold text-[#D4D8DF]">
+        <span className="font-display text-[14px] font-extrabold text-[#D4D8DF]">
           {countText}
         </span>
       </div>
@@ -222,11 +240,11 @@ export const DamageBay: React.FC<DamageBayProps> = ({
   );
 
   const grooves = (
-    <div className="flex flex-col gap-[6px] w-full">
+    <div className="flex flex-col gap-[4px] w-full">
       {groovesList.map((_, idx) => (
         <div
           key={idx}
-          className="w-full h-[42px] rounded-[3px] bg-[#14161A] border border-[#3A3F4A] shadow-[inset_0_2px_4px_rgba(0,0,0,0.85)]"
+          className="w-full h-[33px] rounded-[3px] bg-[#14161A] border border-[#3A3F4A] shadow-[inset_0_2px_4px_rgba(0,0,0,0.85)]"
         />
       ))}
     </div>
@@ -236,7 +254,7 @@ export const DamageBay: React.FC<DamageBayProps> = ({
     <div
       onClick={onClick}
       style={{ left: x, top: y, width, height }}
-      className={`absolute rounded-[6px] p-[5px] vg-bevel-outer flex flex-col gap-[6px] ${
+      className={`absolute rounded-[6px] p-[6px] vg-bevel-outer flex flex-col gap-[4px] ${
         onClick ? 'cursor-pointer hover:border-[#d4d8df]' : ''
       }`}
     >
@@ -280,7 +298,7 @@ export const EnergyBay: React.FC<EnergyBayProps> = ({
   const wh = height - 8;
 
   const orbMatrix = (
-    <div className="grid grid-cols-2 gap-x-[16px] gap-y-[7px]">
+    <div className="grid grid-cols-5 gap-x-[9px] gap-y-[7px]">
       {Array.from({ length: maxEnergy }).map((_, idx) => {
         const active = idx < energy;
         return (
@@ -307,11 +325,11 @@ export const EnergyBay: React.FC<EnergyBayProps> = ({
   );
 
   const labelRow = (
-    <div className="flex items-center justify-between px-[8px] w-full">
-      <span className="font-display text-[10px] font-bold tracking-[0.04em] text-[#8B929E]">
+    <div className="flex items-center justify-between px-[10px] w-full">
+      <span className="font-display text-[10px] font-bold tracking-[0.06em] text-[#8B929E]">
         ENERGY
       </span>
-      <span className="font-display text-[15px] font-extrabold text-[#E6E9EF]">
+      <span className="font-display text-[13px] font-extrabold text-[#E6E9EF]">
         {energy}/{maxEnergy}
       </span>
     </div>
