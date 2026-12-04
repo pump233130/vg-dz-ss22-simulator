@@ -13,6 +13,26 @@ interface DeckImportModalProps {
 }
 
 const LS_PROXY_KEY = 'vg_decklog_proxy_url';
+const DEFAULT_PROXY_URL = (
+  (import.meta.env.VITE_DECKLOG_PROXY_URL as string) ||
+  'https://vg-decklog-proxy.vg-dz-ss22-simulator.workers.dev'
+).replace(/\/+$/, '');
+
+const loadSafeProxyUrl = (): string => {
+  if (typeof window === 'undefined') return DEFAULT_PROXY_URL;
+  const saved = (window.localStorage.getItem(LS_PROXY_KEY) || '').trim();
+  if (!saved || saved.includes('bushiroad.com')) {
+    if (saved) window.localStorage.removeItem(LS_PROXY_KEY);
+    return DEFAULT_PROXY_URL;
+  }
+  return saved.replace(/\/+$/, '');
+};
+
+const extractDeckLogCode = (input: string): string => {
+  const trimmed = input.trim();
+  const urlMatch = trimmed.match(/\/view\/([A-Za-z0-9]+)/i);
+  return (urlMatch ? urlMatch[1] : trimmed).toUpperCase();
+};
 
 export const DeckImportModal: React.FC<DeckImportModalProps> = ({
   open,
@@ -27,11 +47,9 @@ export const DeckImportModal: React.FC<DeckImportModalProps> = ({
   const [deckName, setDeckName] = useState('');
   const [nation, setNation] = useState<Nation>(activeDeck.nation);
   const [deckLogCode, setDeckLogCode] = useState('');
-  const [proxyUrl, setProxyUrl] = useState(() => {
-    const envProxy = (import.meta.env.VITE_DECKLOG_PROXY_URL as string) || '';
-    if (typeof window === 'undefined') return envProxy;
-    return window.localStorage.getItem(LS_PROXY_KEY) || envProxy;
-  });
+  const [proxyUrl, setProxyUrl] = useState(loadSafeProxyUrl);
+  const [showAdvancedProxy, setShowAdvancedProxy] = useState(false);
+  const [fetchSummary, setFetchSummary] = useState<string | null>(null);
   const [rawText, setRawText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,25 +64,55 @@ export const DeckImportModal: React.FC<DeckImportModalProps> = ({
   );
 
   const handleFetchCode = async () => {
-    const code = deckLogCode.trim().toUpperCase();
-    if (!code) return;
-    if (!proxyUrl.trim()) {
-      setError(
-        '需要設定免費 Cloudflare Worker 代理網址（專案 cloudflare-worker/decklog-proxy.js）先可直接抓 5 位碼，否則可直接喺下方貼上卡表或 JSON。'
-      );
+    const code = extractDeckLogCode(deckLogCode);
+    if (!/^[A-Z0-9]{4,10}$/.test(code)) {
+      setError('請輸入有效 Deck Log 代碼（例如 1FEDVA）或完整 decklog.bushiroad.com/view/... 網址');
       return;
     }
+
+    const activeProxy =
+      !proxyUrl.trim() || proxyUrl.includes('bushiroad.com')
+        ? DEFAULT_PROXY_URL
+        : proxyUrl.trim().replace(/\/+$/, '');
+    if (activeProxy !== proxyUrl) setProxyUrl(activeProxy);
+
     setBusy(true);
     setError(null);
+    setFetchSummary(null);
     try {
-      window.localStorage.setItem(LS_PROXY_KEY, proxyUrl.trim());
-      const url = `${proxyUrl.trim().replace(/\/$/, '')}?code=${encodeURIComponent(
-        code
-      )}`;
+      if (typeof window !== 'undefined') {
+        if (activeProxy === DEFAULT_PROXY_URL) {
+          window.localStorage.removeItem(LS_PROXY_KEY);
+        } else {
+          window.localStorage.setItem(LS_PROXY_KEY, activeProxy);
+        }
+      }
+      const url = `${activeProxy}?code=${encodeURIComponent(code)}`;
       const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
+      if (text.trim() === '[]' || !text.trim()) {
+        throw new Error('找不到此 Deck Log 代碼，請確認代碼是否正確或已公開');
+      }
+      const parsed = JSON.parse(text) as {
+        title?: string;
+        list?: Array<{ num?: number }>;
+        p_list?: Array<{ card_kind?: number; grade?: number | string }>;
+      };
+      const mainCount = (parsed.list || []).reduce(
+        (s, r) => s + Number(r.num ?? 1),
+        0
+      );
+      const rideCount = (parsed.p_list || []).filter(
+        (r) => r.card_kind !== 9 && Number.isFinite(Number(r.grade))
+      ).length;
+      if (!deckName.trim() && parsed.title) {
+        setDeckName(parsed.title);
+      }
       setRawText(text);
+      setFetchSummary(
+        `已抓取「${parsed.title || code}」（騎乘 ${rideCount} + 主牌組 ${mainCount}），按下方「匯入並儲存至共用庫」即可完成！`
+      );
     } catch (err) {
       setError(`抓取失敗：${err instanceof Error ? err.message : '未知錯誤'}`);
     } finally {
@@ -213,23 +261,52 @@ export const DeckImportModal: React.FC<DeckImportModalProps> = ({
                     <input
                       value={deckLogCode}
                       onChange={(e) => setDeckLogCode(e.target.value)}
-                      placeholder="Deck Log 代碼（例如 3A9BC）"
-                      className="w-[220px] px-[10px] py-[7px] rounded bg-[#121417] border border-[#454B57] font-display text-[12px] text-white outline-none"
-                    />
-                    <input
-                      value={proxyUrl}
-                      onChange={(e) => setProxyUrl(e.target.value)}
-                      placeholder="選配 Cloudflare Worker 代理網址 (https://...)"
-                      className="flex-1 px-[10px] py-[7px] rounded bg-[#121417] border border-[#454B57] text-[12px] text-[#D4D8DF] outline-none"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleFetchCode();
+                      }}
+                      placeholder="輸入 Deck Log 代碼或完整網址（例如 1FEDVA 或 https://decklog.bushiroad.com/view/1FEDVA）"
+                      className="flex-1 px-[12px] py-[8px] rounded bg-[#121417] border border-[#454B57] font-display text-[12px] text-white placeholder:text-[#6E7480] outline-none focus:border-[#9AA1AE]"
                     />
                     <button
                       disabled={busy || !deckLogCode.trim()}
                       onClick={handleFetchCode}
-                      className="vg-metal-btn px-[12px] py-[7px] rounded text-[12px] font-bold text-white disabled:opacity-40 cursor-pointer"
+                      className="vg-silver-btn px-[16px] py-[8px] rounded text-[12px] font-bold disabled:opacity-40 cursor-pointer shrink-0"
                     >
-                      抓取代碼
+                      {busy ? '抓取中...' : '一鍵抓取代碼'}
                     </button>
                   </div>
+                  <div className="flex items-center justify-between text-[11px] text-[#7A818E]">
+                    <span>已內建免費 Cloudflare 代理，直接輸入代碼或網址即可抓取卡表與圖片</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowAdvancedProxy((v) => !v)}
+                      className="text-[#9AA1AE] hover:text-white underline cursor-pointer"
+                    >
+                      {showAdvancedProxy ? '隱藏代理設定' : '進階：代理網址設定'}
+                    </button>
+                  </div>
+                  {showAdvancedProxy && (
+                    <div className="flex gap-[8px]">
+                      <input
+                        value={proxyUrl}
+                        onChange={(e) => setProxyUrl(e.target.value)}
+                        placeholder="Cloudflare Worker 代理網址"
+                        className="flex-1 px-[10px] py-[6px] rounded bg-[#121417] border border-[#454B57] text-[11px] text-[#D4D8DF] outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProxyUrl(DEFAULT_PROXY_URL);
+                          if (typeof window !== 'undefined') {
+                            window.localStorage.removeItem(LS_PROXY_KEY);
+                          }
+                        }}
+                        className="px-[10px] py-[6px] rounded bg-[#1B1D22] border border-[#454B57] text-[11px] text-[#D4D8DF] hover:border-white cursor-pointer"
+                      >
+                        恢復預設
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -257,6 +334,12 @@ export const DeckImportModal: React.FC<DeckImportModalProps> = ({
                 }
                 className="w-full p-[12px] rounded-[5px] bg-[#16181D] border border-[#454B57] text-[12px] text-[#E6E9EF] placeholder:text-[#6E7480] outline-none"
               />
+
+              {fetchSummary && (
+                <div className="px-[12px] py-[8px] rounded bg-[#1B221E] border border-[#8B929E] text-[12px] text-[#E6E9EF]">
+                  {fetchSummary}
+                </div>
+              )}
 
               {error && (
                 <div className="px-[12px] py-[8px] rounded bg-[#261B1D] border border-[#8B929E] text-[12px] text-[#E6E9EF]">
