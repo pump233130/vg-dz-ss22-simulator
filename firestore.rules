@@ -1,0 +1,221 @@
+rules_version = '2';
+
+// ===============================================================
+// Security Model & Access Notice
+// ===============================================================
+// Project: vg-dz-ss22-simulator (Private Two-Friend Shared Simulator)
+//
+// INTENTIONAL PASSWORDLESS ACCESS:
+// This application intentionally operates without Firebase Authentication
+// so two friends can share decks and custom cards without logging in.
+// Consequently, anyone who obtains the public Firebase Web configuration
+// (projectId / apiKey) can read, create, update (within schema bounds),
+// and delete documents in `decks` and `customCards` unless Firebase Auth
+// and/or Firebase App Check are enabled later.
+//
+// All other collections and subcollections are denied by default.
+// ===============================================================
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: decks/{deckId}
+// Document ID: deckId (1..100 chars, matches `id` field)
+// Fields:
+//   - id: string (required, immutable, == deckId, 1..100 chars)
+//   - name: string (required, 1..80 chars)
+//   - leaderName: string (required, 0..100 chars)
+//   - nation: string (required, enum of 6 Vanguard nations)
+//   - mechanicTag: string (required, 0..100 chars)
+//   - isPreset: bool (required)
+//   - rideDeck: list<string> (required, max 4 items, each 1..100 chars)
+//   - mainDeck: list<map> (required, max 60 items)
+//   - updatedAt: int (required, >= 0, epoch ms)
+//
+// Collection: customCards/{cardId}
+// Document ID: cardId (1..100 chars, matches `id` field)
+// Fields:
+//   - id: string (required, immutable, == cardId, 1..100 chars)
+//   - name: string (required, 1..100 chars)
+//   - grade: int (required, 0..5)
+//   - power: int (required, 0..200000)
+//   - shield: int (required, 0..100000)
+//   - critical: int (required, 0..10)
+//   - nation: string (required, enum of 6 Vanguard nations)
+//   - category: string (required, 'normal' | 'trigger' | 'order' | 'token')
+//   - triggerType: string (required, 'none' | 'critical' | 'draw' | 'front' | 'heal' | 'over')
+//   - skillText: string (required, 0..2000 chars)
+//   - isSentinel: bool (optional)
+//   - isToken: bool (optional)
+//   - imageUrl: string (optional, 0..150000 chars, https:// or data:image/ URL or empty)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidStringRange(val, minLen, maxLen) {
+      return val is string &&
+             val.size() >= minLen &&
+             val.size() <= maxLen;
+    }
+
+    function isValidNation(nation) {
+      return nation is string &&
+             nation in [
+               'dragon_empire',
+               'dark_states',
+               'brandt_gate',
+               'keter_sanctuary',
+               'stoicheia',
+               'lyrical_monasterio'
+             ];
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isValidRideDeckEntry(rideDeck, idx) {
+      return rideDeck.size() <= idx ||
+             isValidStringRange(rideDeck[idx], 1, 100);
+    }
+
+    function isValidImageUrl(data) {
+      return !('imageUrl' in data) ||
+             (data.imageUrl is string &&
+              data.imageUrl.size() <= 150000 &&
+              (data.imageUrl == '' ||
+               data.imageUrl.matches('^https://.*') ||
+               data.imageUrl.matches('^data:image/.*')));
+    }
+
+    // ===============================================================
+    // Domain Validators (Applied on BOTH create and update)
+    // ===============================================================
+
+    function isValidDeck(data, deckId) {
+      let requiredAndAllowed = [
+        'id',
+        'name',
+        'leaderName',
+        'nation',
+        'mechanicTag',
+        'isPreset',
+        'rideDeck',
+        'mainDeck',
+        'updatedAt'
+      ];
+
+      return hasRequiredFields(requiredAndAllowed) &&
+             hasOnlyAllowedFields(requiredAndAllowed) &&
+             isValidStringRange(data.id, 1, 100) &&
+             data.id == deckId &&
+             isValidStringRange(data.name, 1, 80) &&
+             isValidStringRange(data.leaderName, 0, 100) &&
+             isValidNation(data.nation) &&
+             isValidStringRange(data.mechanicTag, 0, 100) &&
+             data.isPreset is bool &&
+             data.rideDeck is list &&
+             data.rideDeck.size() <= 4 &&
+             isValidRideDeckEntry(data.rideDeck, 0) &&
+             isValidRideDeckEntry(data.rideDeck, 1) &&
+             isValidRideDeckEntry(data.rideDeck, 2) &&
+             isValidRideDeckEntry(data.rideDeck, 3) &&
+             data.mainDeck is list &&
+             data.mainDeck.size() <= 60 &&
+             data.updatedAt is int &&
+             data.updatedAt >= 0;
+    }
+
+    function isValidCustomCard(data, cardId) {
+      let requiredFields = [
+        'id',
+        'name',
+        'grade',
+        'power',
+        'shield',
+        'critical',
+        'nation',
+        'category',
+        'triggerType',
+        'skillText'
+      ];
+      let allowedFields = [
+        'id',
+        'name',
+        'grade',
+        'power',
+        'shield',
+        'critical',
+        'nation',
+        'category',
+        'triggerType',
+        'isSentinel',
+        'isToken',
+        'skillText',
+        'imageUrl'
+      ];
+
+      return hasRequiredFields(requiredFields) &&
+             hasOnlyAllowedFields(allowedFields) &&
+             isValidStringRange(data.id, 1, 100) &&
+             data.id == cardId &&
+             isValidStringRange(data.name, 1, 100) &&
+             data.grade is int && data.grade >= 0 && data.grade <= 5 &&
+             data.power is int && data.power >= 0 && data.power <= 200000 &&
+             data.shield is int && data.shield >= 0 && data.shield <= 100000 &&
+             data.critical is int && data.critical >= 0 && data.critical <= 10 &&
+             isValidNation(data.nation) &&
+             data.category is string &&
+             data.category in ['normal', 'trigger', 'order', 'token'] &&
+             data.triggerType is string &&
+             data.triggerType in ['none', 'critical', 'draw', 'front', 'heal', 'over'] &&
+             isValidStringRange(data.skillText, 0, 2000) &&
+             isValidOptionalBool(data, 'isSentinel') &&
+             isValidOptionalBool(data, 'isToken') &&
+             isValidImageUrl(data);
+    }
+
+    // ===============================================================
+    // Default Deny Rule
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /decks/{deckId} {
+      allow read: if true;
+      allow create: if isValidDeck(request.resource.data, deckId);
+      allow update: if isValidDeck(request.resource.data, deckId) &&
+                       request.resource.data.id == resource.data.id;
+      allow delete: if true;
+    }
+
+    match /customCards/{cardId} {
+      allow read: if true;
+      allow create: if isValidCustomCard(request.resource.data, cardId);
+      allow update: if isValidCustomCard(request.resource.data, cardId) &&
+                       request.resource.data.id == resource.data.id;
+      allow delete: if true;
+    }
+  }
+}
