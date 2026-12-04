@@ -138,7 +138,7 @@ export const BoardCard: React.FC<BoardCardProps> = ({
                   alt={def.name}
                   className="absolute inset-0 w-full h-full object-cover pointer-events-none"
                 />
-                <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/15 to-black/85 pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/75 pointer-events-none" />
               </>
             )}
 

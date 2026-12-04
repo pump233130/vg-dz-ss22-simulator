@@ -4,6 +4,7 @@ import {
   DeckEntry,
   Nation,
 } from '../types/vg';
+import { resolveCardImageUrl } from '../data/dzss22Images';
 
 export interface DeckExportBundle {
   version: 1;
@@ -22,7 +23,7 @@ export function exportDeckBundle(
   const customCards: CardDefinition[] = [];
   for (const id of usedIds) {
     const c = cardsCatalog[id];
-    if (c && (id.startsWith('custom_') || Boolean(c.imageUrl))) {
+    if (c && (id.startsWith('custom_') || Boolean(c.imageUrl?.startsWith('data:')))) {
       customCards.push(c);
     }
   }
@@ -45,8 +46,41 @@ export function parseDeckLogInput(
     const parsed = JSON.parse(trimmed) as Partial<DeckExportBundle> & {
       title?: string;
       name?: string;
-      list?: Array<{ name?: string; num?: number; grade?: number; card_number?: string; img?: string }>;
-      ride_list?: Array<{ name?: string; grade?: number; card_number?: string; img?: string }>;
+      list?: Array<{
+        name?: string;
+        num?: number;
+        grade?: number | string;
+        card_number?: string;
+        img?: string;
+        card_kind?: number;
+        is_over?: boolean;
+      }>;
+      sub_list?: Array<{
+        name?: string;
+        num?: number;
+        grade?: number | string;
+        card_number?: string;
+        img?: string;
+        card_kind?: number;
+        is_over?: boolean;
+      }>;
+      p_list?: Array<{
+        name?: string;
+        num?: number;
+        grade?: number | string;
+        card_number?: string;
+        img?: string;
+        card_kind?: number;
+        is_over?: boolean;
+      }>;
+      ride_list?: Array<{
+        name?: string;
+        grade?: number | string;
+        card_number?: string;
+        img?: string;
+        card_kind?: number;
+        is_over?: boolean;
+      }>;
     };
 
     if (parsed.deck && Array.isArray(parsed.deck.mainDeck)) {
@@ -72,34 +106,59 @@ export function parseDeckLogInput(
 
       const resolveOrCreate = (item: {
         name?: string;
-        grade?: number;
+        grade?: number | string;
         card_number?: string;
         img?: string;
+        card_kind?: number;
+        is_over?: boolean;
       }): string => {
         const name = (item.name || item.card_number || '未知卡牌').trim();
+        const resolvedImg = resolveCardImageUrl(item.img);
         const existing = catalogByName.get(name.toLowerCase());
-        if (existing) return existing.id;
+        if (existing) {
+          if (resolvedImg && !existing.imageUrl) {
+            const updated: CardDefinition = { ...existing, imageUrl: resolvedImg };
+            extraCards.push(updated);
+            catalogByName.set(name.toLowerCase(), updated);
+          }
+          return existing.id;
+        }
 
+        const rawGrade = Number(item.grade);
+        const gradeNum = Number.isFinite(rawGrade) ? rawGrade : 0;
         const id = `custom_dl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
         const created: CardDefinition = {
           id,
           name,
-          grade: Number(item.grade ?? 0),
-          power: Number(item.grade ?? 0) >= 3 ? 13000 : Number(item.grade ?? 0) === 2 ? 10000 : 8000,
-          shield: Number(item.grade ?? 0) >= 3 ? 0 : 5000,
+          grade: gradeNum,
+          power: gradeNum >= 3 ? 13000 : gradeNum === 2 ? 10000 : 8000,
+          shield: gradeNum >= 3 ? 0 : 5000,
           critical: 1,
           nation: fallbackNation,
-          category: 'normal',
-          triggerType: 'none',
+          category:
+            item.card_kind === 3
+              ? 'order'
+              : item.card_kind === 2
+                ? 'trigger'
+                : 'normal',
+          triggerType: item.is_over ? 'over' : 'none',
           skillText: `由 Deck Log 匯入 (${item.card_number ?? ''})`,
-          imageUrl: item.img || undefined,
+          imageUrl: resolvedImg,
         };
         extraCards.push(created);
         catalogByName.set(name.toLowerCase(), created);
         return id;
       };
 
-      const rideDeck = (parsed.ride_list || []).slice(0, 4).map(resolveOrCreate);
+      const rawRide =
+        Array.isArray(parsed.p_list) && parsed.p_list.length > 0
+          ? parsed.p_list
+              .filter((r) => r.card_kind !== 9 && Number.isFinite(Number(r.grade)))
+              .sort((a, b) => Number(a.grade) - Number(b.grade))
+          : Array.isArray(parsed.sub_list) && parsed.sub_list.length > 0
+            ? parsed.sub_list
+            : parsed.ride_list || [];
+      const rideDeck = rawRide.slice(0, 4).map(resolveOrCreate);
       const mainMap = new Map<string, number>();
       for (const row of parsed.list) {
         const cid = resolveOrCreate(row);

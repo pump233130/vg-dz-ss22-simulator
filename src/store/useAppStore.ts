@@ -83,8 +83,15 @@ export const useAppStore = create<AppState>((set, get) => ({
         });
       },
       (customCards) => {
+        const mergedCards: Record<string, CardDefinition> = { ...CARD_CATALOG };
+        for (const [id, c] of Object.entries(customCards)) {
+          mergedCards[id] = {
+            ...c,
+            imageUrl: c.imageUrl || CARD_CATALOG[id]?.imageUrl,
+          };
+        }
         set({
-          cards: { ...CARD_CATALOG, ...customCards },
+          cards: mergedCards,
           vaultSynced: true,
         });
       }

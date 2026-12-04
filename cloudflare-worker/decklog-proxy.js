@@ -14,6 +14,37 @@ export default {
     }
 
     const url = new URL(request.url);
+
+    if (url.pathname === '/img') {
+      const p = (url.searchParams.get('p') || '').trim().replace(/^\/+/, '');
+      if (!/^[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+\.(png|jpg|jpeg|webp)$/i.test(p)) {
+        return new Response(JSON.stringify({ error: 'Invalid image path' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+
+      const upstream = await fetch(
+        `https://cf-vanguard.com/wordpress/wp-content/images/cardlist/${p}`,
+        {
+          headers: {
+            Referer: 'https://cf-vanguard.com/',
+            'User-Agent': 'Mozilla/5.0',
+          },
+          cf: { cacheTtl: 604800, cacheEverything: true },
+        }
+      );
+
+      return new Response(upstream.body, {
+        status: upstream.status,
+        headers: {
+          ...corsHeaders,
+          'Content-Type': upstream.headers.get('Content-Type') || 'image/png',
+          'Cache-Control': 'public, max-age=604800',
+        },
+      });
+    }
+
     const code = (url.searchParams.get('code') || '').trim().toUpperCase();
     if (!/^[A-Z0-9]{4,10}$/.test(code)) {
       return new Response(JSON.stringify({ error: 'Invalid Deck Log code' }), {

@@ -303,7 +303,7 @@ export const DeckBuildView: React.FC = () => {
                       alt={selectedCard.name}
                       className="absolute inset-0 w-full h-full object-cover pointer-events-none"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/15 to-black/85 pointer-events-none" />
+                    <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/75 pointer-events-none" />
                   </>
                 )}
 
@@ -465,7 +465,7 @@ export const DeckBuildView: React.FC = () => {
                           alt={c.name}
                           className="absolute inset-0 w-full h-full object-cover pointer-events-none"
                         />
-                        <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/15 to-black/85 pointer-events-none" />
+                        <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/75 pointer-events-none" />
                       </>
                     )}
                     <div className="relative font-display text-[11px] font-bold text-[#B8BFC9]">
@@ -523,9 +523,10 @@ export const DeckBuildView: React.FC = () => {
                           <img
                             src={c.imageUrl}
                             alt={c.name}
+                            loading="lazy"
                             className="absolute inset-0 w-full h-full object-cover pointer-events-none"
                           />
-                          <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/15 to-black/85 pointer-events-none" />
+                          <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/75 pointer-events-none" />
                         </>
                       )}
 
@@ -648,9 +649,10 @@ export const DeckBuildView: React.FC = () => {
                             <img
                               src={c.imageUrl}
                               alt={c.name}
+                              loading="lazy"
                               className="absolute inset-0 w-full h-full object-cover pointer-events-none"
                             />
-                            <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-black/15 to-black/85 pointer-events-none" />
+                            <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/75 pointer-events-none" />
                           </>
                         )}
                         <div className="relative flex items-center justify-between">

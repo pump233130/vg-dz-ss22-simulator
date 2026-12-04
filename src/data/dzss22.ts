@@ -5,6 +5,7 @@ import {
   Nation,
   NATION_LABELS_ZH,
 } from '../types/vg';
+import { DZSS22_IMAGE_PATHS, resolveCardImageUrl } from './dzss22Images';
 
 interface RideLineBlueprint {
   slug: string;
@@ -734,5 +735,11 @@ cardsMap['token_generic'] = {
   isToken: true,
   skillText: '【Token】：通用代幣（5000），離場時自動消滅。',
 };
+
+for (const [id, card] of Object.entries(cardsMap)) {
+  if (!card.imageUrl && DZSS22_IMAGE_PATHS[id]) {
+    card.imageUrl = resolveCardImageUrl(DZSS22_IMAGE_PATHS[id]);
+  }
+}
 
 export const CARD_CATALOG: Record<string, CardDefinition> = cardsMap;
